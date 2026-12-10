@@ -20,29 +20,6 @@
 					   Visibility="{Binding IsUserEmpty, Converter={StaticResource Boolean2VisibilityCollapsedConverter}}" />
 		</StackPanel>
 
-		<Grid DockPanel.Dock="Top">
-			<Grid.ColumnDefinitions>
-				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="*" />
-				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="*" />
-				<ColumnDefinition Width="Auto" />
-				<ColumnDefinition Width="Auto" />
-			</Grid.ColumnDefinitions>
-			<TextBlock Grid.Column="0" Text="タイトル" VerticalAlignment="Center" />
-			<TextBox Grid.Column="1" Text="{Binding TitleFilter, UpdateSourceTrigger=PropertyChanged}" />
-			<TextBlock Grid.Column="2" Text="著者" VerticalAlignment="Center" />
-			<ComboBox Grid.Column="3"
-					  IsEditable="True"
-					  IsTextSearchEnabled="False"
-					  ItemsSource="{Binding AuthorCandidates}"
-					  Text="{Binding AuthorFilter, UpdateSourceTrigger=PropertyChanged}" />
-			<TextBlock Grid.Column="4" Text="ユーザー" VerticalAlignment="Center" />
-			<ComboBox Grid.Column="5" MinWidth="200"
-					  ItemsSource="{Binding UserFilterItems}"
-					  SelectedItem="{Binding UserFilter}" />
-		</Grid>
-
 		<TextBlock DockPanel.Dock="Bottom">
 			<TextBlock.Text>
 				<MultiBinding StringFormat="表示 {0} / 全 {1} 件">
@@ -52,18 +29,42 @@
 			</TextBlock.Text>
 		</TextBlock>
 
-		<DataGrid ItemsSource="{Binding FilteredBooks}"
-				  IsReadOnly="True"
-				  AutoGenerateColumns="False"
-				  CanUserSortColumns="True"
-				  SelectionMode="Extended">
-			<DataGrid.Columns>
-				<DataGridTextColumn Header="タイトル" Binding="{Binding Title}" Width="2*" />
-				<DataGridTextColumn Header="著者" Binding="{Binding Author}" Width="*" />
-				<DataGridTextColumn Header="ユーザー" Binding="{Binding Email}" Width="Auto" />
-				<DataGridTextColumn Header="状態" Binding="{Binding Status}" Width="Auto" />
-				<DataGridTextColumn Header="RevisionId" Binding="{Binding RevisionId}" Width="Auto" />
-			</DataGrid.Columns>
-		</DataGrid>
+		<Grid>
+			<Grid.RowDefinitions>
+				<RowDefinition Height="Auto" />
+				<RowDefinition Height="*" />
+			</Grid.RowDefinitions>
+
+			<!-- 絞り込み行が x:Reference で列を後方参照できるよう、DataGrid を先に書く -->
+			<DataGrid Grid.Row="1"
+					  ItemsSource="{Binding FilteredBooks}"
+					  IsReadOnly="True"
+					  AutoGenerateColumns="False"
+					  CanUserSortColumns="True"
+					  CanUserReorderColumns="False"
+					  HeadersVisibility="Column"
+					  SelectionMode="Extended">
+				<DataGrid.Columns>
+					<DataGridTextColumn x:Name="TitleColumn" Header="タイトル" Binding="{Binding Title}" Width="2*" />
+					<DataGridTextColumn x:Name="AuthorColumn" Header="著者" Binding="{Binding Author}" Width="*" />
+					<DataGridTextColumn x:Name="UserColumn" Header="ユーザー" Binding="{Binding Email}" Width="Auto" />
+					<DataGridTextColumn Header="状態" Binding="{Binding Status}" Width="Auto" />
+					<DataGridTextColumn Header="RevisionId" Binding="{Binding RevisionId}" Width="Auto" />
+				</DataGrid.Columns>
+			</DataGrid>
+
+			<StackPanel Grid.Row="0" Orientation="Horizontal">
+				<TextBox Width="{Binding ActualWidth, Source={x:Reference TitleColumn}}"
+						 Text="{Binding TitleFilter, UpdateSourceTrigger=PropertyChanged}" />
+				<ComboBox Width="{Binding ActualWidth, Source={x:Reference AuthorColumn}}"
+						  IsEditable="True"
+						  IsTextSearchEnabled="False"
+						  ItemsSource="{Binding AuthorCandidates}"
+						  Text="{Binding AuthorFilter, UpdateSourceTrigger=PropertyChanged}" />
+				<ComboBox Width="{Binding ActualWidth, Source={x:Reference UserColumn}}"
+						  ItemsSource="{Binding UserFilterItems}"
+						  SelectedItem="{Binding UserFilter}" />
+			</StackPanel>
+		</Grid>
 	</DockPanel>
 </Controls:MetroWindow>
