@@ -1,0 +1,69 @@
+<Controls:MetroWindow x:Class="KoboDL.MainWindow"
+					  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+					  xmlns:Controls="http://metro.mahapps.com/winfx/xaml/controls"
+					  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+					  xmlns:local="clr-namespace:KoboDL"
+					  Style="{StaticResource DefaultWindow}"
+					  Title="KoboDL"
+					  Width="1000" Height="600">
+	<Controls:MetroWindow.DataContext>
+		<local:MainViewModel />
+	</Controls:MetroWindow.DataContext>
+
+	<DockPanel>
+		<StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
+			<ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" MinWidth="250" />
+			<Button Content="Add" Command="{Binding AddUserCommand}" />
+			<Button Content="Del" Command="{Binding DeleteUserCommand}" />
+			<TextBlock Text="Add で Kobo アカウントを接続してください"
+					   VerticalAlignment="Center"
+					   Visibility="{Binding IsUserEmpty, Converter={StaticResource Boolean2VisibilityCollapsedConverter}}" />
+		</StackPanel>
+
+		<Grid DockPanel.Dock="Top">
+			<Grid.ColumnDefinitions>
+				<ColumnDefinition Width="Auto" />
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
+				<ColumnDefinition Width="*" />
+				<ColumnDefinition Width="Auto" />
+				<ColumnDefinition Width="Auto" />
+			</Grid.ColumnDefinitions>
+			<TextBlock Grid.Column="0" Text="タイトル" VerticalAlignment="Center" />
+			<TextBox Grid.Column="1" Text="{Binding TitleFilter, UpdateSourceTrigger=PropertyChanged}" />
+			<TextBlock Grid.Column="2" Text="著者" VerticalAlignment="Center" />
+			<ComboBox Grid.Column="3"
+					  IsEditable="True"
+					  IsTextSearchEnabled="False"
+					  ItemsSource="{Binding AuthorCandidates}"
+					  Text="{Binding AuthorFilter, UpdateSourceTrigger=PropertyChanged}" />
+			<TextBlock Grid.Column="4" Text="ユーザー" VerticalAlignment="Center" />
+			<ComboBox Grid.Column="5" MinWidth="200"
+					  ItemsSource="{Binding UserFilterItems}"
+					  SelectedItem="{Binding UserFilter}" />
+		</Grid>
+
+		<TextBlock DockPanel.Dock="Bottom">
+			<TextBlock.Text>
+				<MultiBinding StringFormat="表示 {0} / 全 {1} 件">
+					<Binding Path="FilteredCount" />
+					<Binding Path="TotalCount" />
+				</MultiBinding>
+			</TextBlock.Text>
+		</TextBlock>
+
+		<DataGrid ItemsSource="{Binding FilteredBooks}"
+				  IsReadOnly="True"
+				  AutoGenerateColumns="False"
+				  CanUserSortColumns="True"
+				  SelectionMode="Extended">
+			<DataGrid.Columns>
+				<DataGridTextColumn Header="タイトル" Binding="{Binding Title}" Width="2*" />
+				<DataGridTextColumn Header="著者" Binding="{Binding Author}" Width="*" />
+				<DataGridTextColumn Header="ユーザー" Binding="{Binding Email}" Width="Auto" />
+				<DataGridTextColumn Header="状態" Binding="{Binding Status}" Width="Auto" />
+				<DataGridTextColumn Header="RevisionId" Binding="{Binding RevisionId}" Width="Auto" />
+			</DataGrid.Columns>
+		</DataGrid>
+	</DockPanel>
+</Controls:MetroWindow>
