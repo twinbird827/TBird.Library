@@ -19,7 +19,6 @@ namespace KoboDL.Kobodl
 		/// <summary><c>--export-library</c> の JSON 配列を蔵書一覧へ変換する。</summary>
 		/// <remarks>
 		/// 除外条件は kobodl actions.py の __GetBookList と同じ（既読は除外しない）。
-		/// プロパティ欠落・型違いは「無い」扱いにし、ルートが配列でないときだけ <see cref="JsonException"/> を投げる。
 		/// </remarks>
 		public static IReadOnlyList<BookItem> ParseLibrary(string json, string email)
 		{

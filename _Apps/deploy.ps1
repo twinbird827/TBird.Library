@@ -1,13 +1,8 @@
 ﻿# KoboDL の実行物を _Tools\KoboDL\ へ配備する (起動は _Tools\KoboDL\KoboDL.exe)
 # kobodl.exe と log\ は実行時データなので配備で消さない (kobodl.exe は次回起動で再取得される)
-# ブランチ切替では配備しない (app-kobodl-wpf のメイン作業ツリーから明示的に実行する)
-#
-# 実行例 (<repo> は実パスに置換):
-#   powershell.exe -NoProfile -ExecutionPolicy Bypass -File <repo>\_Apps\deploy.ps1
 
 $ErrorActionPreference = "Stop"
 
-# スクリプト位置基準で解決 (カレントディレクトリに依存しない)。$PSScriptRoot=_Apps
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $appDir   = Join-Path $repoRoot "_Tools\KoboDL"
 
@@ -18,7 +13,7 @@ if ($gitDirs[0] -ne $gitDirs[1]) {
     throw "Run deploy.ps1 from the main working tree, not a linked worktree: $repoRoot"
 }
 
-# 実行時データ以外を先に消す (dotnet publish -o は旧ファイルを消さない)
+# dotnet publish -o は旧ファイルを消さない
 if (Test-Path $appDir) {
     Get-ChildItem $appDir -Force | Where-Object { $_.Name -notin @("kobodl.exe", "log") } | Remove-Item -Recurse -Force
 }
