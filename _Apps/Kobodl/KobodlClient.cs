@@ -12,7 +12,7 @@ using TBird.Core;
 
 namespace KoboDL.Kobodl
 {
-	/// <summary>kobodl.exe の取得と各コマンドの実行。</summary>
+	/// <summary>kobodl-windows.exe の取得と各コマンドの実行。</summary>
 	/// <remarks>呼び出しは同時に 1 つだけにすること（トークン更新で kobodl.json を書き直すため並列だと競合する）。</remarks>
 	public class KobodlClient
 	{
@@ -21,9 +21,10 @@ namespace KoboDL.Kobodl
 		/// <summary>kobodl 1 実行あたりの上限（user add を除く）。</summary>
 		public static readonly TimeSpan Timeout = TimeSpan.FromSeconds(120);
 
-		public string ExePath { get; } = Path.Combine(AppContext.BaseDirectory, "kobodl.exe");
+		// kobodl.exe にすると Windows では大文字小文字違いの KoboDL.exe と同じファイルになり、自分自身を起動し続ける
+		public string ExePath { get; } = Path.Combine(AppContext.BaseDirectory, "kobodl-windows.exe");
 
-		/// <summary>kobodl.exe が無ければ GitHub から取得する。失敗時は例外。</summary>
+		/// <summary>kobodl-windows.exe が無ければ GitHub から取得する。失敗時は例外。</summary>
 		public async Task EnsureExeAsync()
 		{
 			if (File.Exists(ExePath)) return;

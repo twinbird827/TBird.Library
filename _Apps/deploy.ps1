@@ -1,5 +1,5 @@
 ﻿# KoboDL の実行物を _Tools\KoboDL\ へ配備する (起動は _Tools\KoboDL\KoboDL.exe)
-# kobodl.exe と log\ は実行時データなので配備で消さない (kobodl.exe は次回起動で再取得される)
+# kobodl-windows.exe と log\ は実行時データなので配備で消さない (kobodl-windows.exe は次回起動で再取得される)
 
 $ErrorActionPreference = "Stop"
 
@@ -15,7 +15,7 @@ if ($gitDirs[0] -ne $gitDirs[1]) {
 
 # dotnet publish -o は旧ファイルを消さない
 if (Test-Path $appDir) {
-    Get-ChildItem $appDir -Force | Where-Object { $_.Name -notin @("kobodl.exe", "log") } | Remove-Item -Recurse -Force
+    Get-ChildItem $appDir -Force | Where-Object { $_.Name -notin @("kobodl-windows.exe", "log") } | Remove-Item -Recurse -Force
 }
 
 & dotnet publish (Join-Path $PSScriptRoot "KoboDL.csproj") -c Release -o $appDir
