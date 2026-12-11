@@ -17,6 +17,11 @@
 
 			<!-- KoboDL の ComboBox は string を流すため、DisplayMemberPath="Display" を外した既定へ切り替える -->
 			<Style TargetType="ComboBox" BasedOn="{StaticResource DefaultComboBox.Custom}" />
+
+			<Style TargetType="Button" BasedOn="{StaticResource DefaultButton}">
+				<Setter Property="Margin" Value="3,0" />
+				<Setter Property="Width" Value="50" />
+			</Style>
 		</ResourceDictionary>
 	</Application.Resources>
 </Application>
