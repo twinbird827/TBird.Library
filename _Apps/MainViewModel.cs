@@ -33,6 +33,8 @@ namespace KoboDL
 			AddUserCommand = RelayCommand.Create(_ => AddUserAsync());
 			DeleteUserCommand = RelayCommand.Create(_ => DeleteUserAsync(), _ => SelectedUser != null)
 				.AddCanExecuteChanged(this, nameof(SelectedUser));
+			GetBookCommand = RelayCommand.Create(_ => GetBookAsync(), _ => SelectedBook != null)
+				.AddCanExecuteChanged(this, nameof(SelectedBook));
 
 			Loaded.Add(async () =>
 			{
@@ -43,6 +45,8 @@ namespace KoboDL
 		public ICommand AddUserCommand { get; }
 
 		public ICommand DeleteUserCommand { get; }
+
+		public ICommand GetBookCommand { get; }
 
 		public IReadOnlyList<string> Users
 		{
@@ -68,6 +72,13 @@ namespace KoboDL
 		public BindableCollection<BookItem> Books { get; } = new();
 
 		public BindableContextCollection<BookItem> FilteredBooks { get; }
+
+		public BookItem? SelectedBook
+		{
+			get => _SelectedBook;
+			set => SetProperty(ref _SelectedBook, value);
+		}
+		private BookItem? _SelectedBook = null;
 
 		public string TitleFilter
 		{
@@ -230,6 +241,24 @@ namespace KoboDL
 			if (failed.Count > 0)
 			{
 				MessageService.Error("次のユーザーの蔵書取得に失敗しました:\n" + string.Join("\n", failed));
+			}
+		}
+
+		private async Task GetBookAsync()
+		{
+			if (SelectedBook == null) return;
+
+			var path = WpfDialog.ShowSelectedFolder(Directories.DownloadDirectory);
+
+			if (string.IsNullOrEmpty(path)) return;
+
+			if (await _client.GetBookAsync(SelectedBook.RevisionId, path))
+			{
+				MessageService.Info("ダウンロードが成功しました。");
+			}
+			else
+			{
+				MessageService.Error("ダウンロードが失敗しました。ログを確認してください。");
 			}
 		}
 	}
