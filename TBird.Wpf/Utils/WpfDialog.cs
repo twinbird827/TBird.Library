@@ -10,6 +10,18 @@ namespace TBird.Wpf
 {
 	public static class WpfDialog
 	{
+		public static string ShowSelectedFolder(string initializePath)
+		{
+			var dialog = new Microsoft.Win32.OpenFolderDialog()
+			{
+				Title = "フォルダを選択してください。",
+				InitialDirectory = initializePath
+			};
+
+			return (bool)dialog.ShowDialog()
+				? dialog.FolderName : string.Empty;
+		}
+
 		/// <summary>
 		/// ﾌｧｲﾙﾊﾟｽを取得します。
 		/// </summary>
