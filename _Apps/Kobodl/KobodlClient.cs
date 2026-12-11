@@ -94,6 +94,22 @@ namespace KoboDL.Kobodl
 			return false;
 		}
 
+		public async Task<bool> GetBookAsync(string id, string path)
+		{
+			string[] args = ["book", "get", id, "--output-dir", path];
+			try
+			{
+				var r = await RunAsync(args);
+				if (r.ExitCode == 0 && r.StdErr.TrimStart().StartsWith("Downloading", StringComparison.Ordinal)) return true;
+				Log(args, r, null);
+			}
+			catch (Exception ex) when (ex is TimeoutException or Win32Exception)
+			{
+				Log(args, null, ex);
+			}
+			return false;
+		}
+
 		/// <summary>ユーザーの蔵書一覧。失敗時はログのうえ例外を投げる。</summary>
 		/// <remarks>
 		/// 表出力は cp932 外の文字（Archived の絵文字等）で kobodl が落ちるため読まず、先に書き終わる export JSON を使う。

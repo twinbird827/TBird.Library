@@ -11,14 +11,19 @@
 	</Controls:MetroWindow.DataContext>
 
 	<DockPanel>
-		<StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
-			<ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" MinWidth="250" />
-			<Button Content="Add" Command="{Binding AddUserCommand}" />
-			<Button Content="Del" Command="{Binding DeleteUserCommand}" />
-			<TextBlock Text="Add で Kobo アカウントを接続してください"
+		<DockPanel DockPanel.Dock="Top">
+			
+			<Button DockPanel.Dock="Right" Content="Get" Command="{Binding GetBookCommand}" />
+			
+			<StackPanel Orientation="Horizontal">
+				<ComboBox ItemsSource="{Binding Users}" SelectedItem="{Binding SelectedUser}" MinWidth="250" />
+				<Button Content="Add" Command="{Binding AddUserCommand}" />
+				<Button Content="Del" Command="{Binding DeleteUserCommand}" />
+				<TextBlock Text="Add で Kobo アカウントを接続してください"
 					   VerticalAlignment="Center"
 					   Visibility="{Binding IsUserEmpty, Converter={StaticResource Boolean2VisibilityCollapsedConverter}}" />
-		</StackPanel>
+			</StackPanel>
+		</DockPanel>
 
 		<TextBlock DockPanel.Dock="Bottom">
 			<TextBlock.Text>
@@ -38,6 +43,7 @@
 			<!-- 絞り込み行が x:Reference で列を後方参照できるよう、DataGrid を先に書く -->
 			<DataGrid Grid.Row="1"
 					  ItemsSource="{Binding FilteredBooks}"
+					  SelectedItem="{Binding SelectedBook}"
 					  IsReadOnly="True"
 					  AutoGenerateColumns="False"
 					  CanUserSortColumns="True"
