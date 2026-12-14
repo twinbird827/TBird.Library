@@ -70,7 +70,7 @@ namespace Netkeiba
 			}
 		}
 
-		/// <summary>ﾛｸﾞｲﾝﾍﾟｰｼﾞの JS と同じ手順で SP の API へ認証し、PC 側のﾛｸﾞｲﾝ完了ﾍﾟｰｼﾞを開く</summary>
+		/// <summary>ﾛｸﾞｲﾝﾍﾟｰｼﾞの JS と同じ手順で SP の API へ認証し、PC 側のﾛｸﾞｲﾝ完了ﾍﾟｰｼﾞでﾛｸﾞｲﾝできたかを確かめる</summary>
 		/// <remarks>ﾛｸﾞｲﾝﾌｫｰﾑは JS が CSRF ﾄｰｸﾝ付きで API へ送る作りで、ﾌｫｰﾑを直接送信してもﾛｸﾞｲﾝできない</remarks>
 		private static async Task LoginAsync(IBrowsingContext context)
 		{
@@ -84,6 +84,18 @@ namespace Netkeiba
 				["csrf_token"] = token.GetString() ?? string.Empty,
 			});
 
+			var done = await context.OpenAsync(new Url(new Url("https://regist.netkeiba.com/account/"), GetLoginRedirectUrl(result)));
+
+			// ﾍｯﾀﾞのｱｶｳﾝﾄﾒﾆｭｰはﾛｸﾞｲﾝ済みでだけ出る（未ﾛｸﾞｲﾝでは Icon_Login に置き換わる）
+			if (done.QuerySelector("a.Icon_Account") == null)
+			{
+				throw new InvalidOperationException($"netkeibaにﾛｸﾞｲﾝできません。ﾛｸﾞｲﾝ完了ﾍﾟｰｼﾞにｱｶｳﾝﾄﾒﾆｭｰがありません。{done.Url}");
+			}
+		}
+
+		/// <summary>ﾛｸﾞｲﾝ API の応答からﾛｸﾞｲﾝ完了ﾍﾟｰｼﾞの相対 URL を取り出す。ﾛｸﾞｲﾝできない応答なら例外</summary>
+		public static string GetLoginRedirectUrl(JsonElement result)
+		{
 			if (result.TryGetProperty("two_factor_required", out var tfa) && (tfa.ValueKind == JsonValueKind.True || tfa.ToString() == "1"))
 			{
 				throw new InvalidOperationException("netkeibaのﾛｸﾞｲﾝに二要素認証(SMS)を求められました。自動ﾛｸﾞｲﾝできません。");
@@ -93,8 +105,7 @@ namespace Netkeiba
 				var message = result.TryGetProperty("message", out var m) ? m.ToString() : result.ToString();
 				throw new InvalidOperationException($"netkeibaにﾛｸﾞｲﾝできません。{message}");
 			}
-
-			await context.OpenAsync(new Url(new Url("https://regist.netkeiba.com/account/"), redirect.GetString().NotNull()));
+			return redirect.GetString().NotNull();
 		}
 
 		private static async Task<JsonElement> CallLoginApiAsync(IBrowsingContext context, string query, Dictionary<string, string>? fields)
