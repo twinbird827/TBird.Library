@@ -18,10 +18,14 @@
 			</ResourceDictionary.MergedDictionaries>
 
 			<DataTemplate x:Key="S4EVCellItem" DataType="{x:Type models:RaceScore}">
-				<Label Content="{Binding Score}" ContentStringFormat="{}{0:F2}">
+				<Label ContentStringFormat="{}{0:F2}">
 					<Label.Resources>
 						<Style TargetType="Label">
+							<Setter Property="Content" Value="{Binding Score}" />
 							<Style.Triggers>
+								<DataTrigger Binding="{Binding Score}" Value="NaN">
+									<Setter Property="Content" Value="-" />
+								</DataTrigger>
 								<DataTrigger Binding="{Binding Rank}" Value="1">
 									<Setter Property="Background" Value="Red" />
 									<Setter Property="Foreground" Value="White" />
@@ -62,10 +66,14 @@
 			</DataTemplate>
 
 			<DataTemplate x:Key="S4CellItem" DataType="{x:Type models:RaceScore}">
-				<Label Content="{Binding Prob}" ContentStringFormat="{}{0:P1}">
+				<Label ContentStringFormat="{}{0:P1}">
 					<Label.Resources>
 						<Style TargetType="Label">
+							<Setter Property="Content" Value="{Binding Score}" />
 							<Style.Triggers>
+								<DataTrigger Binding="{Binding Score}" Value="NaN">
+									<Setter Property="Content" Value="-" />
+								</DataTrigger>
 								<DataTrigger Binding="{Binding Rank}" Value="1">
 									<Setter Property="Background" Value="Red" />
 									<Setter Property="Foreground" Value="White" />

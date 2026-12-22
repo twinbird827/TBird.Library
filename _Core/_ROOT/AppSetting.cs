@@ -1,7 +1,4 @@
-﻿using Netkeiba.Models;
-using System.Collections.Generic;
-using System.Linq;
-using TBird.Core;
+﻿using TBird.Core;
 
 namespace Netkeiba
 {
@@ -13,7 +10,6 @@ namespace Netkeiba
 		{
 			if (!Load())
 			{
-				RankingTrains = [];
 				NetkeibaResult = "result";
 			}
 		}
@@ -50,41 +46,5 @@ namespace Netkeiba
 			set => SetProperty(ref _DiscordWebhookUrl, value);
 		}
 		private string _DiscordWebhookUrl = string.Empty;
-
-		public RankingTrain[] RankingTrains
-		{
-			get => GetProperty(_RankingTrains);
-			set => SetProperty(ref _RankingTrains, value);
-		}
-		public RankingTrain[] _RankingTrains = [];
-
-		public void UpdateRankingTrains(RankingTrain now)
-		{
-			RankingTrains = RankingTrains.Concat(Arr(now)).ToArray();
-			Save();
-		}
-
-		public IEnumerable<RankingTrain> GetRankingTrains(string grade)
-		{
-			return RankingTrains.Where(x => x.Grade == grade);
-		}
-
-		public RankingTrain GetRankingTrain(string grade)
-		{
-			return GetRankingTrains(grade).Run(arr =>
-			{
-				return arr.FirstOrDefault(x => x.NDCG1 == arr.Max(y => y.NDCG1)) ?? RankingTrain.Default;
-			});
-		}
-
-		public void RemoveAllRankingTrain()
-		{
-			foreach (var x in RankingTrains)
-			{
-				FileUtil.Delete(x.Path);
-			}
-			RankingTrains = [];
-			Save();
-		}
 	}
 }

@@ -1,5 +1,4 @@
 ﻿using Codeplex.Data;
-using Microsoft.ML.Data;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -24,7 +23,7 @@ namespace Netkeiba.Models
 		public string RaceId { get; set; }
 		public string Horse { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float RestDays { get; set; }
 
 		[Features]
@@ -36,10 +35,10 @@ namespace Netkeiba.Models
 		[Features]
 		public float RestDaysN3Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float RestDaysN4 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float RestDaysN5 { get; set; }
 
 		[Features]
@@ -51,22 +50,22 @@ namespace Netkeiba.Models
 		[Features]
 		public float DaysAgoN4Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float DaysAgoN5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossRestDaysFinishPos { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float RaceCount { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Age { get; set; }
 
 		[Features]
 		public float AgeRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Gender { get; set; }
 
 		[Features]
@@ -75,100 +74,100 @@ namespace Netkeiba.Models
 		[Features]
 		public float JockeyChange { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyElo { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float FastJockeyElo { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyAvgRating { get; set; }
 
 		[Features]
 		public float JockeyAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyPlaceAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyPlaceAvgRating { get; set; }
 
 		[Features]
 		public float JockeyPlaceAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyPlaceAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyPlaceAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackAvgRating { get; set; }
 
 		[Features]
 		public float JockeyTrackAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackConditionAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackConditionAvgRating { get; set; }
 
 		[Features]
 		public float JockeyTrackConditionAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrackConditionAvgTime2Top { get; set; }
 
 		[Features]
 		public float JockeyTrackConditionAvgTime2ConditionRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyDistanceAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyDistanceAvgRating { get; set; }
 
 		[Features]
 		public float JockeyDistanceAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyDistanceAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyDistanceAvgTime2Condition { get; set; }
 
 		[Features]
 		public float SurfaceChange { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float DistanceDiff { get; set; }
 
 		[Features]
 		public float DistanceDiffRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float DistanceFromLast { get; set; }
 
 		[Features]
 		public float DistanceFromLastRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossDistanceFitFinishPos { get; set; }
 
 		[Features]
@@ -186,19 +185,19 @@ namespace Netkeiba.Models
 		[Features]
 		public float WeightDiffRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgRating { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxRating { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float GradeChange { get; set; }
 
 		[Features]
@@ -210,40 +209,40 @@ namespace Netkeiba.Models
 		[Features]
 		public float TrainerEloRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float FastTrainerElo { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerAvgRating { get; set; }
 
 		[Features]
 		public float TrainerAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerPlaceAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerPlaceAvgRating { get; set; }
 
 		[Features]
 		public float TrainerPlaceAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerPlaceAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerPlaceAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float FastHorseElo { get; set; }
 
 		[Features]
@@ -261,16 +260,16 @@ namespace Netkeiba.Models
 		[Features]
 		public float OikiriTotalScoreZScore { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossOikiriFinishPos { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossOikiriTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossRatingOikiri { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float CrossOikiriJockey { get; set; }
 
 		[Features]
@@ -303,22 +302,22 @@ namespace Netkeiba.Models
 		[Features]
 		public float FinishPositionTrendZScore { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgTime2Top3 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxTime2Top3 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgTime2Top5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxTime2Top5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Time2TopN1 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Time2TopN2 { get; set; }
 
 		[Features]
@@ -327,22 +326,22 @@ namespace Netkeiba.Models
 		[Features]
 		public float Time2TopN4Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Time2TopN5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgTime2Condition1 { get; set; }
 
 		[Features]
 		public float AvgTime2Condition3Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxTime2Condition3 { get; set; }
 
 		[Features]
 		public float AvgTime2Condition5Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxTime2Condition5 { get; set; }
 
 		[Features]
@@ -354,61 +353,61 @@ namespace Netkeiba.Models
 		[Features]
 		public float Time2ConditionN4Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float Time2ConditionN5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgLastThreeFurlongs2Top1 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgLastThreeFurlongs2Top3 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxLastThreeFurlongs2Top3 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgLastThreeFurlongs2Top5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxLastThreeFurlongs2Top5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float AvgLastThreeFurlongs2Condition1 { get; set; }
 
 		[Features]
 		public float AvgLastThreeFurlongs2Condition3Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxLastThreeFurlongs2Condition3 { get; set; }
 
 		[Features]
 		public float AvgLastThreeFurlongs2Condition5Rank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float MaxLastThreeFurlongs2Condition5 { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgRating { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosDistanceDiff { get; set; }
 
 		[Features]
 		public float SireBrosAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgLastThreeFurlongs2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireBrosAvgLastThreeFurlongs2Condition { get; set; }
 
 		[Features]
@@ -420,7 +419,7 @@ namespace Netkeiba.Models
 		[Features]
 		public float SireDamSireBrosDistanceDiffRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireBrosAvgLastThreeFurlongs2Top { get; set; }
 
 		[Features]
@@ -435,49 +434,49 @@ namespace Netkeiba.Models
 		[Features]
 		public float SireDamSireBrosAvgLastThreeFurlongs2ConditionZScore { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackAvgRating { get; set; }
 
 		[Features]
 		public float SireTrackAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackConditionAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackConditionAvgRating { get; set; }
 
 		[Features]
 		public float SireTrackConditionAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackConditionAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireTrackConditionAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDistanceAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDistanceAvgRating { get; set; }
 
 		[Features]
 		public float SireDistanceAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDistanceAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDistanceAvgTime2Condition { get; set; }
 
 		[Features]
@@ -489,10 +488,10 @@ namespace Netkeiba.Models
 		[Features]
 		public float SireDamSireTrackAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireTrackAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireTrackAvgTime2Condition { get; set; }
 
 		[Features]
@@ -507,64 +506,64 @@ namespace Netkeiba.Models
 		[Features]
 		public float SireDamSireTrackConditionAvgTime2TopRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireTrackConditionAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireDistanceAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireDistanceAvgRating { get; set; }
 
 		[Features]
 		public float SireDamSireDistanceAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float SireDamSireDistanceAvgTime2Top { get; set; }
 
 		[Features]
 		public float SireDamSireDistanceAvgTime2ConditionRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrainerAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrainerAvgRating { get; set; }
 
 		[Features]
 		public float JockeyTrainerAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrainerAvgTime2Top { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float JockeyTrainerAvgTime2Condition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float BreederAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float BreederAvgRating { get; set; }
 
 		[Features]
 		public float BreederAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float BreederAvgTime2Top { get; set; }
 
 		[Features]
 		public float BreederAvgTime2ConditionRank { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerBreederAvgPrizeMoney { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerBreederAvgRating { get; set; }
 
 		[Features]
 		public float TrainerBreederAvgFinishPosition { get; set; }
 
-		[Features(Normalization = true)]
+		[Features]
 		public float TrainerBreederAvgTime2Top { get; set; }
 
 		[Features]
@@ -738,14 +737,6 @@ namespace Netkeiba.Models
 
 		public static CustomProperty[]? _properties;
 
-		public static string[] GetNormalizationNames()
-		{
-			return GetProperties()
-				.Where(x => x.Attribute != null && x.Attribute.Normalization)
-				.Select(x => x.Name)
-				.ToArray();
-		}
-
 		/// <summary>学習列（[Features] 付きプロパティ）の名前を宣言順で返す</summary>
 		public static string[] GetFeaturesNames()
 		{
@@ -753,6 +744,23 @@ namespace Netkeiba.Models
 				.Where(x => x.Attribute != null)
 				.Select(x => x.Name)
 				.ToArray();
+		}
+
+		private static readonly int[] _featuresIndexes = GetDatabaseProperties()
+			.Select((x, i) => (x.Attribute, i))
+			.Where(x => x.Attribute != null)
+			.Select(x => x.i)
+			.ToArray();
+
+		/// <summary>t_model の Features BLOB から学習列の値だけを GetFeaturesNames の順に返す</summary>
+		public static float[] GetFeatures(byte[] blob)
+		{
+			if (blob.Length != BlobLength) throw new InvalidOperationException("教育用データの列が今のプログラムと違います。STEP2 をやり直してください。");
+
+			var floats = MemoryMarshal.Cast<byte, float>(blob);
+			var results = new float[_featuresIndexes.Length];
+			for (var i = 0; i < results.Length; i++) results[i] = floats[_featuresIndexes[i]];
+			return results;
 		}
 
 	}

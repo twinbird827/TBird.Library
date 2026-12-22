@@ -1,5 +1,3 @@
-using Microsoft.ML;
-using Microsoft.ML.Data;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -14,16 +12,14 @@ namespace Netkeiba.Models
 {
 	public class RacePrediction : TBirdObject
 	{
-		private RacePrediction(RaceDetail detail, float score, RaceConfidence confidence)
+		private RacePrediction(RaceDetail detail)
 		{
 			Detail = detail;
-			Win.Score = score;
-			Confidence = confidence;
 		}
 
 		public RaceDetail Detail { get; }
 
-		/// <summary>単一モデルのスコア・順位・勝率</summary>
+		/// <summary>割安度モデルの勝率（レース内で合計 1）と順位</summary>
 		public RaceScore Win { get; } = new();
 
 		/// <summary>2 着以内確率（p1 + P2）と順位</summary>
@@ -35,20 +31,32 @@ namespace Netkeiba.Models
 		/// <summary>EV = 勝率 × 単勝</summary>
 		public RaceScore EV { get; } = new();
 
-		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
-		public float PlaceBreakEven => 1f / Top3.Prob;
+		/// <summary>割安度 = 合計 1 にする前の勝率 ÷ 市場の勝率</summary>
+		public float Value { get; private set; } = float.NaN;
 
-		/// <summary>レースの自信度（同じレースの全馬で同じ値）</summary>
-		public RaceConfidence Confidence { get; }
+		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
+		public float PlaceBreakEven => 1f / Top3.Score;
 
 		public int Result { get; set; }
 
 		public string Name { get; set; } = string.Empty;
 
-		public static void Initialize(MLContext ml)
+		// モデルと、そのモデルの区切り・回帰で作った集計は組で差し替える
+		private static (LightGbmModel Model, ValueHistory History)? _current;
+
+		/// <summary>モデルを読み、開催日 date のレースを予想するための過去の走を集計する</summary>
+		public static async Task InitializeAsync(SQLiteControl conn, DateTime date)
 		{
-			_train = AppSetting.Instance.GetRankingTrain(STEP3Trainer.ModelName);
-			_model = LoadModel(ml, _train);
+			// 失敗したときに、前に選んだ日付の集計で予想しないようにする
+			_current = null;
+
+			// 集計に時間がかかるので画面のスレッドで動かさない
+			_current = await Task.Run(async () =>
+			{
+				var model = ValueModel.Load();
+				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
+				return (new LightGbmModel(model.Model), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
+			});
 		}
 
 		public static async Task<RacePrediction[]> PredictShutsubaAsync(string raceid)
@@ -87,30 +95,32 @@ namespace Netkeiba.Models
 						conn.Commit();
 					}
 
-					var ml = new MLContext(seed: 1);
-
-					Initialize(ml);
+					if (_current is not { } current) throw new InvalidOperationException("予想の準備ができていません。");
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データをデータベースから取得します。");
 					var race = await conn.GetShutsubaRaceAsync(raceid).FirstOrDefaultAsync();
 					if (race == null) return Array.Empty<RacePrediction>();
 
 					var details = conn.GetRaceDetailsAsync(race).ToBlockingEnumerable().ToArray();
+					var runners = GetRunners(details);
 					var tcd = PreviousDataSets.GetTrackConditionDistances(race);
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データがデータベースから取得できました。");
 
-					details.ForEach(x => x.SetHistoricalData(PreviousDataSets.GetHorses(x), details, tcd));
+					runners.ForEach(x => x.SetHistoricalData(PreviousDataSets.GetHorses(x), runners, tcd));
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の関連情報を取得しました。");
 
-					var features = details.Select(x => x.ExtractFeatures(details));
-
-					var inraces = features.CalculateInRaces();
+					var features = runners.Select(x => x.ExtractFeatures(runners)).CalculateInRaces();
+					var valueRace = await conn.GetValueRaceAsync(raceid, features.ToDictionary(x => x.Horse, x => OptimizedHorseFeatures.GetFeatures(x.Serialize())));
+					var rows = current.History.GetFeatures(valueRace);
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の特徴量を作成しました。");
 
-					var predictions = CalculatePrediction(ml, details, inraces).ToArray();
+					var scores = current.Model.Predict(rows.SelectMany(x => x).ToArray(), ValueHistory.Columns.Length)
+						.Select((score, i) => (valueRace.Targets[i].Horse, score))
+						.ToDictionary(x => x.Horse, x => x.score);
+					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray()).ToArray();
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} のスコアを計算しました。");
 
@@ -176,48 +186,44 @@ namespace Netkeiba.Models
 			}
 		}
 
-		public static IEnumerable<RacePrediction> CalculatePrediction(MLContext ml, RaceDetail[] details, OptimizedHorseFeatures[] features)
+		/// <summary>単勝のある馬（取消などを除いた出走馬）を返す</summary>
+		public static RaceDetail[] GetRunners(RaceDetail[] details)
 		{
-			var scores = GetScores(_model, ml.Data.LoadFromEnumerable(features));
-			var p1 = RacePredictionExtension.Softmax(scores, _train.Temperature);
+			var runners = details.Where(x => !float.IsNaN(x.Odds)).ToArray();
+			if (0 < details.Length && runners.Length == 0) throw new InvalidOperationException("発売前で単勝オッズが無いため予想できません。");
+			return runners;
+		}
+
+		/// <summary>割安度モデルの出力から全馬の予想を馬番順に返す。単勝の無い馬の値は欠損にする</summary>
+		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数オッズに足す値）</param>
+		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores)
+		{
+			var runners = GetRunners(details);
+			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
+			var probs = market.Select((p, i) => 1 / (1 + Math.Exp(-(RacePredictionExtension.Logit(p) + scores[i])))).ToArray();
+			var sum = probs.Sum();
+			var p1 = probs.Select(p => p / sum).ToArray();
 			var (p2, p3) = RacePredictionExtension.Harville(p1);
-			var confidence = RaceConfidence.Get(RacePredictionExtension.GetConfidenceBand(p1.Max(), _train.ConfidenceBounds));
 
 			var results = details
-				.Select((detail, i) => new RacePrediction(detail, scores[i], confidence))
+				.Select(detail =>
+				{
+					var x = new RacePrediction(detail);
+					var i = Array.IndexOf(runners, detail);
+					x.Win.Score = i < 0 ? float.NaN : (float)p1[i];
+					x.Top2.Score = i < 0 ? float.NaN : (float)(p1[i] + p2[i]);
+					x.Top3.Score = i < 0 ? float.NaN : (float)(p1[i] + p2[i] + p3[i]);
+					x.EV.Score = x.Win.Score * detail.Odds;
+					x.Value = i < 0 ? float.NaN : (float)(probs[i] / market[i]);
+					return x;
+				})
 				.ToArray();
-			results.ForEach((x, i) =>
-			{
-				x.Win.Prob = (float)p1[i];
-				x.Top2.Score = x.Top2.Prob = (float)(p1[i] + p2[i]);
-				x.Top3.Score = x.Top3.Prob = (float)(p1[i] + p2[i] + p3[i]);
-			});
 			results.CalculateRank(x => x.Win);
 			results.CalculateRank(x => x.Top2);
 			results.CalculateRank(x => x.Top3);
-
-			results.ForEach(x => x.EV.Score = x.Win.Prob * x.Detail.Odds);
-			results.Where(x => !float.IsNaN(x.EV.Score)).OrderByDescending(x => x.EV.Score).ForEach((x, i) => x.EV.Rank = i + 1);
+			results.CalculateRank(x => x.EV);
 
 			return results.OrderBy(x => x.Detail.Umaban);
-		}
-
-		private static RankingTrain _train = RankingTrain.Default;
-
-		private static ITransformer? _model;
-
-		private static ITransformer LoadModel(MLContext ml, RankingTrain train)
-		{
-			using var stream = new FileStream(train.Path, FileMode.Open, FileAccess.Read, FileShare.Read);
-			return ml.Model.Load(stream, out var schema);
-		}
-
-		private static float[] GetScores(ITransformer? mo, IDataView view)
-		{
-			if (mo == null) throw new InvalidOperationException("予想モデルが読み込まれていません。");
-			var predictions = mo.Transform(view);
-			var scores = predictions.GetColumn<float>("Score").ToArray();
-			return scores;
 		}
 	}
 
@@ -226,26 +232,5 @@ namespace Netkeiba.Models
 		public float Score { get; set; }
 
 		public int Rank { get; set; }
-
-		/// <summary>表示する確率（勝率・2 着以内・3 着以内）</summary>
-		public float Prob { get; set; }
-	}
-
-	/// <summary>レースの自信度の帯（1 低〜5 高）と、その帯の過去の 1 着的中率・3 着以内率</summary>
-	public record RaceConfidence(int Band, double WinRate, double Top3Rate)
-	{
-		// 研究の選択用 fold 4 fold 合算（netkeiba-feature-review.md 9 節）
-		private static readonly RaceConfidence[] _bands =
-		[
-			new(1, 0.192, 0.446),
-			new(2, 0.246, 0.567),
-			new(3, 0.312, 0.630),
-			new(4, 0.366, 0.708),
-			new(5, 0.460, 0.791),
-		];
-
-		public static RaceConfidence Get(int band) => _bands[band - 1];
-
-		public override string ToString() => $"自信度 {Band}（1着 {WinRate:P0} / 3着内 {Top3Rate:P0}）";
 	}
 }

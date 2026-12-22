@@ -7,7 +7,7 @@ namespace Netkeiba.Scheduler
 		public static async Task<int> RunAsync()
 		{
 			var step = "STEP1";
-			Models.RankingTrain train;
+			double gain;
 			int failed;
 
 			try
@@ -21,7 +21,7 @@ namespace Netkeiba.Scheduler
 				failed = await STEP2Generator.GenerateAsync(false);
 
 				step = "STEP3";
-				train = await STEP3Trainer.TrainAsync();
+				gain = await STEP3Trainer.TrainAsync();
 			}
 			catch (Exception ex)
 			{
@@ -32,7 +32,7 @@ namespace Netkeiba.Scheduler
 
 			await DiscordWebhook.SendAsync("weekly が完了しました\n"
 				+ (failed > 0 ? $"STEP2 失敗 {failed} 件\n" : string.Empty)
-				+ $"{train.Grade} NDCG@1 {train.NDCG1:F4}");
+				+ $"直近 1 年の検証での市場比の改善 {gain:F2}（1 頭あたりの対数損失 × 1e4）");
 			return 0;
 		}
 	}

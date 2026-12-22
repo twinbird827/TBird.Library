@@ -11,7 +11,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void HarvilleMatchesPermutationSum()
 		{
-			var p1 = RacePredictionExtension.Softmax(new[] { 1.2f, 0.3f, -0.5f, 0.8f, 0f }, 2.0);
+			var p1 = new[] { 0.3, 0.2, 0.1, 0.25, 0.15 };
 			var (p2, p3) = RacePredictionExtension.Harville(p1);
 
 			var exp2 = new double[p1.Length];
@@ -32,14 +32,6 @@ namespace Netkeiba.Core.Tests
 			Assert.That(p2, Is.EqualTo(exp2).Within(1e-6));
 			Assert.That(p3, Is.EqualTo(exp3).Within(1e-6));
 			Assert.That(new[] { p1.Sum(), p2.Sum(), p3.Sum() }, Is.All.EqualTo(1d).Within(1e-6));
-		}
-
-		[Test]
-		public void BoundaryValueBelongsToUpperBand()
-		{
-			var bounds = new[] { 0.2, 0.3, 0.4, 0.5 };
-
-			Assert.That(new[] { 0.1, 0.2, 0.3, 0.45, 0.5 }.Select(x => RacePredictionExtension.GetConfidenceBand(x, bounds)), Is.EqualTo(new[] { 1, 2, 3, 4, 5 }));
 		}
 
 		private static IEnumerable<int[]> Permutations(int[] items) => items.Length <= 1

@@ -1,6 +1,5 @@
 ﻿using AngleSharp.Common;
 using Codeplex.Data;
-using Microsoft.ML.Data;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

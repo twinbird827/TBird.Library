@@ -1,5 +1,6 @@
 ﻿using Codeplex.Data;
 using Netkeiba.Models;
+using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
@@ -29,11 +30,22 @@ namespace Netkeiba
 		{
 			if (!IsChecked) return;
 
-			var predictions = await RacePrediction.PredictShutsubaAsync(Value);
+			RacePrediction[] predictions;
+			try
+			{
+				predictions = await RacePrediction.PredictShutsubaAsync(Value);
+			}
+			catch (Exception ex)
+			{
+				// 例外のまま RelayCommand に渡すとログにしか残らず、発売前で予想できない理由が画面に出ない
+				MessageService.Exception(ex);
+				MessageService.Error(ex.Message);
+				return;
+			}
 			if (!predictions.Any()) return;
 
 			var race = predictions[0].Detail.Race;
-			var header = $"[{race.RaceId}] [{race.Place}] [R{race.RaceId.Right(2)}] [{race.Grade}] {race.CourseName} {predictions[0].Confidence}";
+			var header = $"[{race.RaceId}] [{race.Place}] [R{race.RaceId.Right(2)}] [{race.Grade}] {race.CourseName}";
 
 			var arr = predictions.Select(x => new STEP4ResultItem(x)).ToArray();
 

@@ -53,11 +53,8 @@ namespace Netkeiba
 						{ "10", "小倉" },
 					};
 
-					// Initialize より先に取得する: 取得が例外だと conn が Initialize 実行中に破棄され、その失敗が観測されない
-					var arr = await NetkeibaGetter.GetCurrentRaceIds(MainViewModel.GetS4SelectedDate());
-
-					using var conn = AppUtil.CreateSQLiteControl();
-					var ini = PreviousDataSets.Initialize(conn, MainViewModel.GetS4SelectedDate().AddDays(-3));
+					var date = MainViewModel.GetS4SelectedDate();
+					var arr = await NetkeibaGetter.GetCurrentRaceIds(date);
 
 					S4RoundHeader.TryDispose();
 					S4RoundHeader = new UniformViewModel(arr.Select(x => x.Mid(4, 2)).Distinct().Select(x => new ComboboxItemModel(x, basyos[x])));
@@ -65,6 +62,16 @@ namespace Netkeiba
 					string GetBasyoRound(string basyo, int i) => arr.FirstOrDefault(x => x.Mid(4, 2) == basyo && x.EndsWith(i.ToString(2))) ?? string.Empty;
 
 					S4RoundItemSources.Clear();
+
+					// 用意が終わる前にレースを押せると、モデルが無いまま、または前に選んだ日付のまま予想に入る
+					using (var conn = AppUtil.CreateSQLiteControl())
+					{
+						await RacePrediction.InitializeAsync(conn, date);
+						await PreviousDataSets.Initialize(conn, date.AddDays(-3));
+					}
+					// 用意している間に別の日付が選ばれたら、その日付の処理に任せる
+					if (date != MainViewModel.GetS4SelectedDate()) return;
+
 					foreach (var i in Enumerable.Range(1, 12))
 					{
 						S4RoundItemSources.Add(new UniformViewModel<STEP4RoundItem>(S4RoundHeader.ColumnsSource
@@ -72,12 +79,11 @@ namespace Netkeiba
 							.Select(x => new STEP4RoundItem(x))
 						));
 					}
-
-					await ini;
 				}
 				catch (Exception ex)
 				{
 					MessageService.Exception(ex);
+					MessageService.Error(ex.Message);
 				}
 			});
 

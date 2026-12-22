@@ -22,7 +22,8 @@ namespace Netkeiba
 					// 作成し直すために全ﾃｰﾌﾞﾙDROP
 					await conn.DropSTEP2();
 
-					AppSetting.Instance.RemoveAllRankingTrain();
+					// 特徴量の定義が変わった t_model を、前のモデルで予想しないようにする
+					ValueModel.Delete();
 				}
 
 				await conn.CreateModel();
