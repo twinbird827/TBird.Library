@@ -48,7 +48,6 @@ namespace Netkeiba.Scheduler
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
 				await RacePrediction.InitializeAsync(conn, today);
-				await PreviousDataSets.Initialize(conn, today.AddDays(-3));
 			}
 		}
 

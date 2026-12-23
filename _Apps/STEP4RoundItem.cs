@@ -1,6 +1,5 @@
 ﻿using Codeplex.Data;
 using Netkeiba.Models;
-using System;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;

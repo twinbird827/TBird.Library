@@ -74,7 +74,6 @@ namespace Netkeiba
 						using (var conn = AppUtil.CreateSQLiteControl())
 						{
 							await RacePrediction.InitializeAsync(conn, date);
-							await PreviousDataSets.Initialize(conn, date.AddDays(-3));
 						}
 						// 用意している間に別の日付が選ばれたら、その日付の処理に任せる
 						if (selection != _s4Selection) return;

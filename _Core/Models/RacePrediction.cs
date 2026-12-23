@@ -47,20 +47,24 @@ namespace Netkeiba.Models
 		/// <summary>モデルを読み、開催日 date のレースを予想するための過去の走を集計する</summary>
 		public static async Task InitializeAsync(SQLiteControl conn, DateTime date)
 		{
-			// 失敗したときに、前に選んだ日付の集計で予想しないようにする
+			// PreviousDataSets を書き換えている間は null にしておき、最後に代入する。予想は用意のインスタンスの比較で差し替わりに気づく
 			_current = null;
 
 			// 集計に時間がかかるので画面のスレッドで動かさない
-			_current = await Task.Run(async () =>
+			var current = await Task.Run(async () =>
 			{
 				var model = ValueModel.Load();
 				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
 				return (new LightGbmModel(model.Model), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
 			});
+			await PreviousDataSets.Initialize(conn, date.AddDays(-3));
+			_current = current;
 		}
 
 		public static async Task<RacePrediction[]> PredictShutsubaAsync(string raceid)
 		{
+			if (_current is not { } current) throw new InvalidOperationException("予想の準備ができていません。");
+
 			// WPF と scheduler が同じレースを同時に予想すると、片方が挿入した出馬表をもう片方が削除してしまう
 			using (await LockPredictAsync())
 			using (var conn = AppUtil.CreateSQLiteControl())
@@ -95,8 +99,6 @@ namespace Netkeiba.Models
 						conn.Commit();
 					}
 
-					if (_current is not { } current) throw new InvalidOperationException("予想の準備ができていません。");
-
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データをデータベースから取得します。");
 					var race = await conn.GetShutsubaRaceAsync(raceid).FirstOrDefaultAsync();
 					if (race == null) return Array.Empty<RacePrediction>();
@@ -114,6 +116,7 @@ namespace Netkeiba.Models
 					var features = runners.Select(x => x.ExtractFeatures(runners)).CalculateInRaces();
 					var valueRace = await conn.GetValueRaceAsync(raceid, features.ToDictionary(x => x.Horse, x => OptimizedHorseFeatures.GetFeatures(x.Serialize())));
 					var rows = current.History.GetFeatures(valueRace);
+					if (!ReferenceEquals(_current?.History, current.History)) throw new InvalidOperationException($"日付が選び直されたため、ﾚｰｽID：{raceid} の予想を中止しました。");
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の特徴量を作成しました。");
 

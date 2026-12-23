@@ -85,6 +85,19 @@ namespace Netkeiba.Core.Tests
 			Assert.That(predicted.SelectMany(x => x), Is.EqualTo(trained));
 		}
 
+		[Test]
+		public void TrainingUsesOnlyRacesWithOddsForAllHorses()
+		{
+			var races = CreateRaces();
+			var odds = races.SelectMany(x => x.Targets).ToDictionary(x => (x.Race.RaceId, x.Umaban), _ => 5.0);
+			odds.Remove(("r2", 3));
+			odds[("r2b", 3)] = 0;
+
+			var data = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, odds);
+
+			Assert.That(data.Rows, Is.EqualTo(races[0].Targets.Concat(races[3].Targets)));
+		}
+
 		private static float Get(string raceid, int gap, string horse, string column)
 		{
 			var races = CreateRaces();

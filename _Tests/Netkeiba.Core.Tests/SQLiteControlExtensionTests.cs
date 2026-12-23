@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -12,11 +14,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public async Task RemoveShortageMissingDatasKeepsOnlyConfirmedRaces()
 		{
-			var work = Path.Combine(TestContext.CurrentContext.WorkDirectory, "remove-shortage");
-			if (Directory.Exists(work)) Directory.Delete(work, true);
-			Directory.CreateDirectory(work);
-
-			using (var conn = new SQLiteControl(Path.Combine(work, "database.sqlite3"), string.Empty, false, false, 1024 * 1024, true))
+			using (var conn = CreateDatabase("remove-shortage"))
 			{
 				await conn.CreateOrig();
 				await conn.CreateOikiri();
@@ -41,11 +39,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public async Task GetTrackDistanceExcludesJumpRaces()
 		{
-			var work = Path.Combine(TestContext.CurrentContext.WorkDirectory, "track-distance");
-			if (Directory.Exists(work)) Directory.Delete(work, true);
-			Directory.CreateDirectory(work);
-
-			using (var conn = new SQLiteControl(Path.Combine(work, "database.sqlite3"), string.Empty, false, false, 1024 * 1024, true))
+			using (var conn = CreateDatabase("track-distance"))
 			{
 				await conn.CreateOrig();
 
@@ -69,11 +63,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public async Task GetTrackDistanceIgnoresMissingAgari()
 		{
-			var work = Path.Combine(TestContext.CurrentContext.WorkDirectory, "track-distance-missing-agari");
-			if (Directory.Exists(work)) Directory.Delete(work, true);
-			Directory.CreateDirectory(work);
-
-			using (var conn = new SQLiteControl(Path.Combine(work, "database.sqlite3"), string.Empty, false, false, 1024 * 1024, true))
+			using (var conn = CreateDatabase("track-distance-missing-agari"))
 			{
 				await conn.CreateOrig();
 
@@ -88,6 +78,48 @@ namespace Netkeiba.Core.Tests
 				Assert.That(rows, Has.Length.EqualTo(2));
 				Assert.That(rows.Select(x => x.LastThreeFurlongs), Is.All.EqualTo(33f));
 			}
+		}
+
+		[Test]
+		public async Task GetWinOddsUsesOnlyLatestAcquisition()
+		{
+			using (var conn = CreateDatabase("win-odds"))
+			{
+				await conn.InsertOddsAsync("r1", [(1, 3f, 0f, 0f), (2, 4f, 0f, 0f)], new DateTime(2024, 1, 13, 9, 0, 0));
+				await conn.InsertOddsAsync("r1", [(1, 2.5f, 0f, 0f)], new DateTime(2024, 1, 13, 10, 0, 0));
+
+				var odds = await conn.GetWinOddsAsync();
+
+				Assert.That(odds, Is.EquivalentTo(new Dictionary<(string, int), double> { [("r1", 1)] = 2.5 }));
+			}
+		}
+
+		[Test]
+		public async Task GetValueRacesReturnsOnlyFinishedRacesBeforeDate()
+		{
+			using (var conn = CreateDatabase("value-races"))
+			{
+				await conn.CreateOrig();
+				await conn.CreateModel();
+
+				foreach (var (raceid, date, rank) in new[] { ("unfinished", "2024/01/06", "0"), ("today", "2024/01/13", "1"), ("past", "2024/01/06", "1") })
+				{
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_h (ﾚｰｽID, 開催日, 距離, 頭数, 障害) VALUES ('{raceid}', '{date}', '1600', '1', '0')");
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_d (ﾚｰｽID, 馬番, 馬ID, 着順) VALUES ('{raceid}', '1', 'h1', '{rank}')");
+				}
+
+				var races = await conn.GetValueRacesAsync(new DateTime(2024, 1, 13));
+
+				Assert.That(races.Select(x => x.RaceId), Is.EqualTo(new[] { "past" }));
+			}
+		}
+
+		private static SQLiteControl CreateDatabase(string name)
+		{
+			var work = Path.Combine(TestContext.CurrentContext.WorkDirectory, name);
+			if (Directory.Exists(work)) Directory.Delete(work, true);
+			Directory.CreateDirectory(work);
+			return new SQLiteControl(Path.Combine(work, "database.sqlite3"), string.Empty, false, false, 1024 * 1024, true);
 		}
 	}
 }
