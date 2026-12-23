@@ -52,7 +52,7 @@ namespace Netkeiba
 				var losses = new double[1];
 				var min = double.PositiveInfinity;
 				best = 1;
-				for (var i = 1; i <= iterations && i - best < EarlyStoppingRounds; i++)
+				for (var i = 1; i <= iterations && i - best <= EarlyStoppingRounds; i++)
 				{
 					Check(LGBM_BoosterUpdateOneIter(booster, out _));
 					Check(LGBM_BoosterGetEval(booster, 1, out _, losses));

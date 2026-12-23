@@ -221,8 +221,6 @@ namespace Netkeiba.Models
 
 		private bool IsPast(ValueRace race, DateTime date) => race.Date < date.AddDays(-_gapDays);
 
-		// ********** 生の値 48 列
-
 		private void AdvanceRuns(DateTime date)
 		{
 			for (; _nextRun < _races.Length && IsPast(_races[_nextRun], date); _nextRun++)
@@ -253,7 +251,6 @@ namespace Netkeiba.Models
 			var trainer30 = trainer.Since(date.AddDays(-30));
 			var surface = race.Jump ? double.NaN : race.Grass ? 1 : 0;
 
-			// 馬の過去が要る列は、過去の走が無ければ欠損
 			if (!_horses.TryGetValue(run.Horse, out var past))
 			{
 				var nan = double.NaN;
@@ -318,8 +315,6 @@ namespace Netkeiba.Models
 		}
 
 		private static double GetJockeyRate(Rides x) => MinJockeyRides <= x.Count ? x.Since(DateTime.MinValue).Rate : double.NaN;
-
-		// ********** 期待との差 232 列
 
 		private double[]?[] CreateEdges(ValueRun[] targets)
 		{
@@ -431,7 +426,6 @@ namespace Netkeiba.Models
 
 			foreach (var group in targets.GroupBy(x => x.Race.Date.Year))
 			{
-				// 学習した年より後の走は、最後の年の回帰で見込みを出す
 				var year = Regressions.Keys.Where(x => x <= group.Key).DefaultIfEmpty().Max();
 				if (year == 0) continue;
 
@@ -515,8 +509,6 @@ namespace Netkeiba.Models
 				return values.ToArray();
 			}).ToArray();
 		}
-
-		// ********** 部品
 
 		private static double Divide(double a, double b) => b == 0 ? double.NaN : a / b;
 

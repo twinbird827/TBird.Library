@@ -18,7 +18,7 @@ namespace Netkeiba
 		{
 			AddOnPropertyChanged(this, (sender, e) =>
 			{
-				(_command = _command ?? RelayCommand.Create(ActionAsync, _ => true)).Execute(null);
+				(_command = _command ?? STEPBase.CreateCommand(ActionAsync)).Execute(null);
 			}, nameof(IsChecked), false);
 		}
 
@@ -30,18 +30,7 @@ namespace Netkeiba
 		{
 			if (!IsChecked) return;
 
-			RacePrediction[] predictions;
-			try
-			{
-				predictions = await RacePrediction.PredictShutsubaAsync(Value);
-			}
-			catch (Exception ex)
-			{
-				// 例外のまま RelayCommand に渡すとログにしか残らず、発売前で予想できない理由が画面に出ない
-				MessageService.Exception(ex);
-				MessageService.Error(ex.Message);
-				return;
-			}
+			var predictions = await RacePrediction.PredictShutsubaAsync(Value);
 			if (!predictions.Any()) return;
 
 			var race = predictions[0].Detail.Race;

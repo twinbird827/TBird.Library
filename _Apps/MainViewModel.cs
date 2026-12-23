@@ -37,6 +37,8 @@ namespace Netkeiba
 			{
 				if (string.IsNullOrWhiteSpace(S4Dates.SelectedItem.Value)) return;
 
+				var selection = ++_s4Selection;
+
 				try
 				{
 					var basyos = new Dictionary<string, string>()
@@ -54,30 +56,36 @@ namespace Netkeiba
 					};
 
 					var date = MainViewModel.GetS4SelectedDate();
-					var arr = await NetkeibaGetter.GetCurrentRaceIds(date);
-
-					S4RoundHeader.TryDispose();
-					S4RoundHeader = new UniformViewModel(arr.Select(x => x.Mid(4, 2)).Distinct().Select(x => new ComboboxItemModel(x, basyos[x])));
-
-					string GetBasyoRound(string basyo, int i) => arr.FirstOrDefault(x => x.Mid(4, 2) == basyo && x.EndsWith(i.ToString(2))) ?? string.Empty;
-
 					S4RoundItemSources.Clear();
 
-					// 用意が終わる前にレースを押せると、モデルが無いまま、または前に選んだ日付のまま予想に入る
-					using (var conn = AppUtil.CreateSQLiteControl())
+					// 用意は共有の集計を差し替えるので、重なると後に選んだ日付のボタンに先の日付の集計が残る
+					using (await LockAsync())
 					{
-						await RacePrediction.InitializeAsync(conn, date);
-						await PreviousDataSets.Initialize(conn, date.AddDays(-3));
-					}
-					// 用意している間に別の日付が選ばれたら、その日付の処理に任せる
-					if (date != MainViewModel.GetS4SelectedDate()) return;
+						if (selection != _s4Selection) return;
 
-					foreach (var i in Enumerable.Range(1, 12))
-					{
-						S4RoundItemSources.Add(new UniformViewModel<STEP4RoundItem>(S4RoundHeader.ColumnsSource
-							.Select(x => GetBasyoRound(x.Value, i))
-							.Select(x => new STEP4RoundItem(x))
-						));
+						var arr = await NetkeibaGetter.GetCurrentRaceIds(date);
+
+						S4RoundHeader.TryDispose();
+						S4RoundHeader = new UniformViewModel(arr.Select(x => x.Mid(4, 2)).Distinct().Select(x => new ComboboxItemModel(x, basyos[x])));
+
+						string GetBasyoRound(string basyo, int i) => arr.FirstOrDefault(x => x.Mid(4, 2) == basyo && x.EndsWith(i.ToString(2))) ?? string.Empty;
+
+						// 用意が終わる前にレースを押せると、モデルが無いまま、または前に選んだ日付のまま予想に入る
+						using (var conn = AppUtil.CreateSQLiteControl())
+						{
+							await RacePrediction.InitializeAsync(conn, date);
+							await PreviousDataSets.Initialize(conn, date.AddDays(-3));
+						}
+						// 用意している間に別の日付が選ばれたら、その日付の処理に任せる
+						if (selection != _s4Selection) return;
+
+						foreach (var i in Enumerable.Range(1, 12))
+						{
+							S4RoundItemSources.Add(new UniformViewModel<STEP4RoundItem>(S4RoundHeader.ColumnsSource
+								.Select(x => GetBasyoRound(x.Value, i))
+								.Select(x => new STEP4RoundItem(x))
+							));
+						}
 					}
 				}
 				catch (Exception ex)
@@ -93,6 +101,9 @@ namespace Netkeiba
 		public ProgressViewModel Progress { get; } = new ProgressViewModel();
 
 		private static MainViewModel? _this { get; set; }
+
+		// 日付の選択の通し番号。日付の比較では、同じ日付を選び直した古い処理を見分けられない
+		private int _s4Selection;
 
 		public static void AddLog(string message)
 		{
@@ -110,7 +121,7 @@ namespace Netkeiba
 
 		private const int _logmax = 1024;
 
-		public IRelayCommand ClickSetting { get; } = RelayCommand.Create(async _ =>
+		public IRelayCommand ClickSetting { get; } = STEPBase.CreateCommand(async _ =>
 		{
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
