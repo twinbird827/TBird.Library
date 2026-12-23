@@ -8,8 +8,8 @@
 - `STEP1OikiriCommand` - オイキリデータ処理
 - `STEP1BikouCommand` - 取込済みの全レースの備考の取り直し（`t_bikou_done` で済んだレースを飛ばすので、止めても続きから再開できる）
 - `STEP2Command` - データ前処理
-- `STEP3Command` - ML.NETによる機械学習モデル構築
-- `STEP4*` - 予測結果の表示・分析
+- `STEP3Command` - 割安度モデル（市場の勝率を出発点に固定し、市場の間違いだけを学ぶ LightGBM）の学習
+- `STEP4*` - 予測結果の表示・分析。単勝オッズを出発点に使うので、発売前のレースは予想できない
 - STEP1/2/3 の本体は `_Core/Steps/` にあり、コマンドは確認ダイアログ・進捗表示などの UI だけを持つ
 
 配備は `_Apps/deploy.ps1` を実行して `_Tools\Netkeiba\app\` と `_Tools\Netkeiba\scheduler\` へ出力し、`_Tools\Netkeiba\app\Netkeiba.exe` から起動する（ビルドでは配備しない）。scheduler はタスクスケジューラから起動する。

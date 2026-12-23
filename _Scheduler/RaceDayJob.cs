@@ -15,16 +15,6 @@ namespace Netkeiba.Scheduler
 				return 0;
 			}
 
-			// weekly の STEP3 が失敗するとモデルが消えており、全レースが失敗する
-			var train = AppSetting.Instance.GetRankingTrain(STEP3Trainer.ModelName);
-			if (train == RankingTrain.Default || !File.Exists(train.Path))
-			{
-				var message = $"raceday: モデルがありません: {STEP3Trainer.ModelName}";
-				MessageService.Error(message);
-				await DiscordWebhook.SendAsync(message);
-				return 1;
-			}
-
 			await InitializeAsync(today);
 
 			foreach (var s in schedules)
@@ -57,7 +47,7 @@ namespace Netkeiba.Scheduler
 		{
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
-				await PreviousDataSets.Initialize(conn, today.AddDays(-3));
+				await RacePrediction.InitializeAsync(conn, today);
 			}
 		}
 

@@ -1,26 +1,25 @@
-using Microsoft.ML;
-using Microsoft.ML.Data;
-using Microsoft.ML.Trainers.LightGbm;
-using Microsoft.ML.Transforms;
 using Netkeiba.Models;
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using TBird.Core;
 
 namespace Netkeiba
 {
+	/// <summary>市場の勝率を出発点（init_score）に固定し、市場の間違いだけを学ぶ割安度モデルを学習する</summary>
 	public static class STEP3Trainer
 	{
-		// 旧 7 モデルの "Total" と別名にし、旧 app-setting.json の Total モデルを読まないようにする
-		public const string ModelName = "Single";
+		// 値は研究の Python（valuefeat.py の P）と同じ
+		private const string Parameters = "objective=binary learning_rate=0.03 num_leaves=15 min_data_in_leaf=1000 feature_fraction=0.3 bagging_fraction=0.8 bagging_freq=1 lambda_l2=50 verbosity=-1 num_threads=8 seed=1";
+		private const int MaxIterations = 1000;
 
-		// ハイパーパラメータ（iter=2000, lr=0.02, es=150）。値は研究の格子探索（netkeiba-feature-review.md 7.4 節）
-		private static readonly (int leaves, int depth, double featFrac, double subFrac, double l2, int minLeaf) ModelParams = (31, 8, 0.4, 0.90, 7.0, 100);
+		// 発走前オッズがあるのは 2016 年以降
+		private static readonly DateTime Start = new(2016, 1, 1);
+		private const int MinHorses = 5;
 
-		public static async Task<RankingTrain> TrainAsync()
+		/// <returns>直近 1 年の検証での、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</returns>
+		public static async Task<double> TrainAsync()
 		{
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
@@ -30,168 +29,71 @@ namespace Netkeiba
 					throw new InvalidOperationException("教育用データが作成されていません。");
 				}
 
-				var basedate = DateTime.Now.AddDays(-2);
-				MessageService.Debug($"********** 基準日：{basedate} **********");
-				var data = await conn.GetModelAsync(basedate.AddYears(-6), basedate.AddMonths(-3));
-				var test = await conn.GetModelAsync(basedate.AddMonths(-3).AddDays(1), basedate);
+				MessageService.Debug("学習に使うレースを読み込みます。");
+				var races = await conn.GetValueRacesAsync(DateTime.Now);
+				var odds = await conn.GetWinOddsAsync();
 
-				AppSetting.Instance.RemoveAllRankingTrain();
+				MessageService.Debug("特徴量を作成します。");
+				var history = new ValueHistory(races, ValueHistory.DefaultGapDays);
+				var data = CreateData(history, races, odds);
+				if (data.Rows.Length == 0) throw new InvalidOperationException("発走前オッズのあるレースがありません。");
 
-				return await RankingAsync(ModelName, data, test,
-					OptimizedHorseFeatures.GetNormalizationNames(),
-					OptimizedHorseFeatures.GetFeaturesNames(),
-					ModelParams);
+				var validFrom = data.Rows[^1].Race.Date.AddYears(-1);
+				var (model, gain, iterations) = Fit(data, data.Rows.Count(x => x.Race.Date <= validFrom), data.Rows.Length);
+				using (model)
+				{
+					new ValueModel { Model = model.Text, Columns = ValueHistory.Columns, Edges = history.Edges, Regressions = history.Regressions }.Save();
+				}
+
+				MessageService.Debug($"学習行 {data.Rows.Length}\t反復数 {iterations}\t市場比の改善 {gain:F2}\tモデルを保存しました: {ValueModel.FilePath}");
+				return gain;
 			}
 		}
 
-		private static Task<RankingTrain> RankingAsync(string grade, OptimizedHorseFeatures[] data, OptimizedHorseFeatures[] test, string[] normalizations, string[] features,
-			(int leaves, int depth, double featFrac, double subFrac, double l2, int minLeaf) p)
+		/// <summary>学習に使える行（開催日順）と、その特徴量・目的変数・出発点</summary>
+		public record TrainingData(ValueRun[] Rows, float[] Matrix, float[] Labels, double[] Offsets)
 		{
-			var _ml = new MLContext(seed: 1);
-			var viewdata = _ml.Data.LoadFromEnumerable(data);
-			var testdata = _ml.Data.LoadFromEnumerable(test);
-
-			// 前処理パイプライン（RaceIdはHashで語彙不要・検証データでも安全に変換）
-			var preprocessPipeline = _ml.Transforms.Conversion.Hash("RaceIdKey", "RaceId")
-				.Append(_ml.Transforms.Conversion.MapValueToKey("LabelKey", "Label", keyOrdinality: ValueToKeyMappingEstimator.KeyOrdinality.ByValue))
-				.NormalizeMeanVarianceMultiple(_ml, normalizations)
-				.Append(_ml.Transforms.Concatenate("Features", features));
-			var preprocessModel = preprocessPipeline.Fit(viewdata);
-			var transformedTrain = preprocessModel.Transform(viewdata);
-
-			var trainer = _ml.Ranking.Trainers.LightGbm(new LightGbmRankingTrainer.Options
+			public LightGbmModel.Rows Slice(int start, int end)
 			{
-				LabelColumnName = "LabelKey",
-				FeatureColumnName = "Features",
-				RowGroupColumnName = "RaceIdKey",
-				NumberOfIterations = 2000,
-				LearningRate = 0.02,
-				NumberOfLeaves = p.leaves,
-				MinimumExampleCountPerLeaf = p.minLeaf,
-				MaximumBinCountPerFeature = 255,
-				UseCategoricalSplit = true,
-				HandleMissingValue = true,
-				UseZeroAsMissingValue = false,
-				MinimumExampleCountPerGroup = 100,
-				MaximumCategoricalSplitPointCount = 32,
-				CategoricalSmoothing = 10.0,
-				L2CategoricalRegularization = 10.0,
-				EarlyStoppingRound = 150,
-
-				Booster = new GradientBooster.Options
-				{
-					L2Regularization = p.l2,
-					L1Regularization = 0.5,
-					MinimumSplitGain = 0.01,
-					MaximumTreeDepth = p.depth,
-					FeatureFraction = p.featFrac,
-					SubsampleFraction = p.subFrac,
-					SubsampleFrequency = 1,
-				},
-
-				EvaluationMetric = LightGbmRankingTrainer.Options.EvaluateMetricType.NormalizedDiscountedCumulativeGain,
-			});
-			var trainedModel = trainer.Fit(transformedTrain);
-
-			var model = preprocessModel.Append(trainedModel);
-
-			return Task.Run(() =>
-			{
-				var predictions = model.Transform(testdata);
-				var allScores = predictions.GetColumn<float>("Score").ToArray();
-
-				var featuresPredictions = allScores.SelectInParallel((score, i) => new FeaturesPrediction
-				{
-					RaceId = test[i].RaceId,
-					ActualRank = (uint)(12 - test[i].Label),
-					Score = score
-				}).ToArray();
-
-				var ndcg = featuresPredictions.GetNDCG();
-				var temperature = GetCalibration(featuresPredictions);
-
-				var result = new RankingTrain(
-					DateTime.Now,
-					grade,
-					ndcg.NDCG1,
-					ndcg.NDCG3,
-					ndcg.NDCG5,
-					temperature
-				)
-				{
-					ConfidenceBounds = GetConfidenceBounds(featuresPredictions, temperature)
-				};
-				AppSetting.Instance.UpdateRankingTrains(result);
-
-				DirectoryUtil.Create(Path.GetDirectoryName(result.Path));
-				using (var fileStream = new FileStream(result.Path, FileMode.Create, FileAccess.Write, FileShare.Write))
-				{
-					_ml.Model.Save(model, null, fileStream);
-				}
-
-				MessageService.Debug($"{grade}\tNDCG@1\t{ndcg.NDCG1:F4}\tNDCG@3\t{ndcg.NDCG3:F4}\tNDCG@5\t{ndcg.NDCG5:F4}\tTemperature\t{result.Temperature:F2}\tConfidenceBounds\t{string.Join(",", result.ConfidenceBounds.Select(x => x.ToString("F4")))}\tモデルを保存しました: {result.Path}");
-
-				return result;
-			});
+				var columns = ValueHistory.Columns.Length;
+				return new(Matrix.AsSpan(start * columns, (end - start) * columns), Labels.AsSpan(start, end - start), Offsets.AsSpan(start, end - start));
+			}
 		}
 
-		private static double GetCalibration(FeaturesPrediction[] tests)
+		/// <summary>全頭に発走前の単勝がある 5 頭以上のレースから、学習に使う行を作る</summary>
+		public static TrainingData CreateData(ValueHistory history, ValueRace[] races, Dictionary<(string RaceId, int Umaban), double> odds)
 		{
-			var temperatures = new[] { 0.25f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f };
-			var raceGroups = tests.GroupBy(x => x.RaceId).Where(g => g.Count() >= 3).ToArray();
-
-			if (raceGroups.Length == 0) return 1.0;
-
-			var bestT = 1.0;
-			var bestBrier = double.MaxValue;
-
-			foreach (var t in temperatures)
+			var rows = new List<(ValueRun Run, double Market)>();
+			foreach (var race in races.Where(x => Start <= x.Date && MinHorses <= x.Targets.Length).OrderBy(x => x.Date).ThenBy(x => x.RaceId, StringComparer.Ordinal))
 			{
-				double brierSum = 0;
-				int count = 0;
-
-				foreach (var race in raceGroups)
-				{
-					var horses = race.ToArray();
-					var probs = RacePredictionExtension.Softmax(horses.Select(h => h.Score).ToArray(), t);
-
-					for (int i = 0; i < horses.Length; i++)
-					{
-						var actual = horses[i].ActualRank == 1 ? 1.0 : 0.0;
-						brierSum += Math.Pow(probs[i] - actual, 2);
-						count++;
-					}
-				}
-
-				var brier = brierSum / count;
-
-				if (brier < bestBrier)
-				{
-					bestBrier = brier;
-					bestT = t;
-				}
+				var values = race.Targets.Select(x => odds.GetValueOrDefault((race.RaceId, x.Umaban))).ToArray();
+				if (values.Any(x => x <= 0)) continue;
+				rows.AddRange(race.Targets.Zip(ValueHistory.GetMarket(values)));
 			}
 
-			return bestT;
+			var runs = rows.Select(x => x.Run).ToArray();
+			return new(runs, history.CreateMatrix(runs), runs.Select(x => x.Finish == 1 ? 1f : 0f).ToArray(), rows.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray());
 		}
 
-		private static double[] GetConfidenceBounds(FeaturesPrediction[] tests, double temperature)
+		/// <summary>[0, validStart) で学習し [validStart, end) の損失で反復数を決め、[0, end) で学習し直す</summary>
+		public static (LightGbmModel Model, double Gain, int Iterations) Fit(TrainingData data, int validStart, int end)
 		{
-			var maxP1 = tests.GroupBy(x => x.RaceId)
-				.Where(g => g.Count() >= 3)
-				.Select(g => RacePredictionExtension.Softmax(g.Select(x => x.Score).ToArray(), temperature).Max())
-				.OrderBy(x => x)
-				.ToArray();
-			if (maxP1.Length == 0) return [];
-
-			// numpy.percentile の既定（線形補間）と同じ
-			return new[] { 0.2, 0.4, 0.6, 0.8 }.Select(q =>
+			var valid = data.Slice(validStart, end);
+			var (tuned, iterations) = LightGbmModel.Train(Parameters, MaxIterations, data.Slice(0, validStart), valid);
+			using (tuned)
 			{
-				var pos = q * (maxP1.Length - 1);
-				var lo = (int)Math.Floor(pos);
-				var hi = Math.Min(lo + 1, maxP1.Length - 1);
-				return maxP1[lo] + (maxP1[hi] - maxP1[lo]) * (pos - lo);
-			}).ToArray();
+				var gain = GetGain(data, tuned, validStart, end);
+				return (LightGbmModel.Train(Parameters, iterations, data.Slice(0, end)).Model, gain, iterations);
+			}
+		}
+
+		/// <summary>[start, end) の行での、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</summary>
+		public static double GetGain(TrainingData data, LightGbmModel model, int start, int end)
+		{
+			static double Loss(float label, double z) => Math.Log(1 + Math.Exp(z)) - label * z;
+
+			var scores = model.Predict(data.Slice(start, end).Data, ValueHistory.Columns.Length);
+			return scores.Select((x, i) => Loss(data.Labels[start + i], data.Offsets[start + i]) - Loss(data.Labels[start + i], data.Offsets[start + i] + x)).Average() * 1e4;
 		}
 	}
 }

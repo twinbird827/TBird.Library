@@ -258,7 +258,7 @@
 							</GridViewColumn.CellTemplate>
 						</GridViewColumn>
 						<GridViewColumn Header="単勝"
-										DisplayMemberBinding="{Binding Odds, StringFormat={}{0:F1}}" />
+										DisplayMemberBinding="{Binding Odds}" />
 						<GridViewColumn Header="EV">
 							<GridViewColumn.CellTemplate>
 								<DataTemplate>
@@ -267,7 +267,9 @@
 							</GridViewColumn.CellTemplate>
 						</GridViewColumn>
 						<GridViewColumn Header="複勝分岐"
-										DisplayMemberBinding="{Binding PlaceBreakEven, StringFormat={}{0:F2}}" />
+										DisplayMemberBinding="{Binding PlaceBreakEven}" />
+						<GridViewColumn Header="割安度"
+										DisplayMemberBinding="{Binding Value}" />
 					</GridView>
 				</ListView.View>
 			</ListView>

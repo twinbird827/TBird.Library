@@ -21,14 +21,24 @@ namespace Netkeiba
 
 		public IRelayCommand CreateCommand()
 		{
-			return RelayCommand.Create(ActionAsync, Predicate);
+			return CreateCommand(ActionAsync);
 		}
+
+		/// <summary>処理の失敗をログと画面に出すコマンドを作る</summary>
+		/// <remarks>RelayCommand に例外を渡すと、TimeoutException に包まれて何も出さずに捨てられる（#436）ので、渡す前に捕まえる</remarks>
+		public static IRelayCommand CreateCommand(Func<object, Task> func) => RelayCommand.Create(async x =>
+		{
+			try
+			{
+				await func(x);
+			}
+			catch (Exception ex)
+			{
+				MessageService.Exception(ex);
+				MessageService.Error(ex.Message);
+			}
+		});
 
 		protected abstract Task ActionAsync(object dummy);
-
-		protected virtual bool Predicate(object dummy)
-		{
-			return true;
-		}
 	}
 }

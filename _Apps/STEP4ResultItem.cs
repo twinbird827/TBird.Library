@@ -20,10 +20,13 @@ namespace Netkeiba
 			Win = x.Win;
 			Top2 = x.Top2;
 			Top3 = x.Top3;
-			Odds = x.Detail.Odds;
+			Odds = Format(x.Detail.Odds, "F1");
 			EV = x.EV;
-			PlaceBreakEven = x.PlaceBreakEven;
+			PlaceBreakEven = Format(x.PlaceBreakEven, "F2");
+			Value = Format(x.Value, "F2");
 		}
+
+		private static string Format(float x, string format) => float.IsNaN(x) ? "-" : x.ToString(format);
 
 		public int Wakuban { get; set; }
 
@@ -39,11 +42,14 @@ namespace Netkeiba
 
 		public RaceScore Top3 { get; set; }
 
-		public float Odds { get; set; }
+		public string Odds { get; set; }
 
 		public RaceScore EV { get; set; }
 
-		public float PlaceBreakEven { get; set; }
+		public string PlaceBreakEven { get; set; }
+
+		/// <summary>割安度</summary>
+		public string Value { get; set; }
 
 	}
 }

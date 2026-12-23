@@ -8,18 +8,16 @@ namespace Netkeiba.Models
 	{
 		public static void CalculateRank(this RacePrediction[] results, Func<RacePrediction, RaceScore> func)
 		{
-			results.OrderByDescending(x => func(x).Score).ForEach((x, i) =>
+			results.Where(x => !float.IsNaN(func(x).Score)).OrderByDescending(x => func(x).Score).ForEach((x, i) =>
 				func(x).Rank = i + 1
 			);
 		}
 
-		/// <summary>レース内のスコアから 1 着確率 softmax(s/T) を返す</summary>
-		public static double[] Softmax(float[] scores, double temperature)
+		/// <summary>市場の勝率を、割安度モデルの出発点の対数オッズにする</summary>
+		public static double Logit(double p)
 		{
-			var max = scores.Max();
-			var exps = scores.Select(s => Math.Exp((s - max) / temperature)).ToArray();
-			var sum = exps.Sum();
-			return exps.Select(e => e / sum).ToArray();
+			p = Math.Clamp(p, 1e-5, 1 - 1e-5);
+			return Math.Log(p / (1 - p));
 		}
 
 		/// <summary>1 着確率 p1 から Harville 式（q2 = q3 = p1）で 2 着確率 P2・3 着確率 P3 を返す</summary>
@@ -48,12 +46,6 @@ namespace Netkeiba.Models
 			var p2 = p1.Select((p, i) => p * (sumC - c[i])).ToArray();
 			var p3 = p1.Select((p, i) => p * (sumB - row[i] - col[i])).ToArray();
 			return (p2, p3);
-		}
-
-		/// <summary>レースの 1 着確率の最大値と帯境界（昇順 4 値）から自信度の帯 1〜5 を返す。境界値ちょうどは上の帯</summary>
-		public static int GetConfidenceBand(double maxP1, double[] bounds)
-		{
-			return bounds.Count(x => x <= maxP1) + 1;
 		}
 	}
 }

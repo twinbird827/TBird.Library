@@ -1,5 +1,4 @@
-﻿using Microsoft.ML.Data;
-using Netkeiba.Models;
+﻿using Netkeiba.Models;
 using System;
 using System.Collections.Generic;
 using System.Data;
@@ -388,6 +387,20 @@ SELECT DISTINCT 馬ID FROM (SELECT 父ID 馬ID FROM t_uma UNION ALL SELECT 母�
 			}
 		}
 
+		/// <summary>発走前の単勝をﾚｰｽIDと馬番で返す。同じﾚｰｽを複数回取得していれば最も遅い回を使う</summary>
+		public static async Task<Dictionary<(string RaceId, int Umaban), double>> GetWinOddsAsync(this SQLiteControl conn)
+		{
+			await conn.CreateOdds();
+
+			var sql = @"
+SELECT ﾚｰｽID, CAST(馬番 AS INTEGER), CAST(単勝 AS REAL)
+FROM   t_odds
+WHERE  (ﾚｰｽID, 取得日時) IN (SELECT ﾚｰｽID, MAX(取得日時) FROM t_odds GROUP BY ﾚｰｽID)
+";
+			var rows = await conn.GetRows(r => (r.GetString(0), (int)r.GetInt64(1), r.GetDouble(2)), sql);
+			return rows.ToDictionary(x => (x.Item1, x.Item2), x => x.Item3);
+		}
+
 		public static async Task InsertModelAsync(this SQLiteControl conn, OptimizedHorseFeatures[] features)
 		{
 			foreach (var x in features)
@@ -501,6 +514,58 @@ ORDER BY h.開催日 DESC, h.ﾚｰｽID ASC, d.馬番 ASC
 			{
 				yield return new RaceDetail(x, race);
 			}
+		}
+
+		// 障害や追切の無い出走も過去の走に数えるので、GetRaceDetailSql と違って行を絞らない。d 以降の列は ValueRun.Create の並び
+		private static string GetValueRaceSql(string features, string join) => $@"
+SELECT h.ﾚｰｽID, h.開催日, h.開催場所, h.馬場, h.馬場状態, CAST(h.距離 AS INTEGER), CAST(h.頭数 AS REAL), CAST(h.障害 AS INTEGER),
+       d.馬ID, d.騎手ID, d.調教師ID, d.馬主ID, u.馬主ID, u.生産者ID, u.父ID, u.母父ID, CAST(d.馬番 AS INTEGER), CAST(d.着順 AS REAL), CAST(d.単勝 AS REAL), CAST(d.ﾀｲﾑ変換 AS REAL), CAST(d.上り AS REAL), d.通過, d.ﾀｲﾑ指数, d.備考{features}
+FROM   t_orig_h h
+CROSS JOIN t_orig_d d ON h.ﾚｰｽID = d.ﾚｰｽID
+LEFT JOIN t_uma u ON d.馬ID = u.馬ID
+{join}
+";
+
+		/// <summary>date より前の結果の出た全ﾚｰｽ（障害を含む）を、t_model の特徴量付きで返す</summary>
+		public static Task<ValueRace[]> GetValueRacesAsync(this SQLiteControl conn, DateTime date)
+		{
+			// 予想中のﾚｰｽは着順 0 で一時的に入っている
+			var sql = GetValueRaceSql(", m.Features", "LEFT JOIN t_model m ON d.ﾚｰｽID = m.RaceId AND d.馬ID = m.Horse") + "WHERE h.開催日 < ? AND CAST(d.着順 AS REAL) > 0";
+			return conn.ReadValueRacesAsync(sql, date.ToString("yyyy/MM/dd"));
+		}
+
+		/// <summary>出馬表 1 ﾚｰｽを、単勝のある馬だけで返す</summary>
+		/// <param name="features">馬ID ごとの特徴量</param>
+		public static async Task<ValueRace> GetValueRaceAsync(this SQLiteControl conn, string raceid, Dictionary<string, float[]> features)
+		{
+			var sql = GetValueRaceSql(string.Empty, string.Empty) + "WHERE h.ﾚｰｽID = ? AND CAST(d.単勝 AS REAL) > 0";
+			return (await conn.ReadValueRacesAsync(sql, raceid, features)).Single();
+		}
+
+		private static async Task<ValueRace[]> ReadValueRacesAsync(this SQLiteControl conn, string sql, string parameter, Dictionary<string, float[]>? features = null)
+		{
+			var strings = new Dictionary<string, string>();
+			// 同じ ID の文字列が 80 万行で繰り返すので 1 つを使い回す
+			string Intern(string x) => strings.TryGetValue(x, out var value) ? value : strings[x] = x;
+
+			var races = new Dictionary<string, (Func<ValueRun[], ValueRace> Create, List<ValueRun> Runs)>();
+			using (var reader = await conn.ExecuteReaderAsync(sql, SQLiteUtil.CreateParameter(DbType.String, parameter)))
+			{
+				while (await reader.ReadAsync())
+				{
+					var raceid = reader.GetString(0);
+					if (!races.TryGetValue(raceid, out var race))
+					{
+						var (date, place, track, condition) = (reader.GetValue(1).Date(), Intern(reader.GetValue(2).Str()), reader.GetValue(3).Str(), Intern(reader.GetValue(4).Str()));
+						var (distance, heads, jump) = ((int)reader.GetInt64(5), reader.GetDouble(6), reader.GetInt64(7) != 0);
+						races[raceid] = race = (runs => new ValueRace(raceid, date, place, track == "芝", condition, distance, heads, jump, runs), []);
+					}
+					var run = ValueRun.Create(reader, 8, Intern);
+					if (features != null) run.Features = features.GetValueOrDefault(run.Horse);
+					race.Runs.Add(run);
+				}
+			}
+			return races.Values.Select(x => x.Create(x.Runs.ToArray())).ToArray();
 		}
 
 		public static async IAsyncEnumerable<string> GetAlreadyCreatedRacesAsync(this SQLiteControl conn)

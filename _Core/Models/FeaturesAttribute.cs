@@ -9,11 +9,5 @@ namespace Netkeiba.Models
 	[AttributeUsage(AttributeTargets.Property)]
 	public class FeaturesAttribute : Attribute
 	{
-		public FeaturesAttribute()
-		{
-			Normalization = false;
-		}
-
-		public bool Normalization { get; set; }
 	}
 }
