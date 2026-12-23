@@ -17,6 +17,12 @@ namespace Netkeiba
 			return Regex.Replace(innerhtml.Replace("&nbsp;", " "), " +", " ").Trim();
 		}
 
+		/// <summary>要素の直下にある文字だけをつなぐ。子要素（印など）の中の文字は入れない</summary>
+		public static string GetOwnText(this AngleSharp.Dom.IElement x)
+		{
+			return string.Concat(x.ChildNodes.OfType<IText>().Select(t => t.Data)).Trim();
+		}
+
 		public static string GetHrefAttribute(this AngleSharp.Dom.IElement x, string attribute)
 		{
 			return $"{x.GetElementsByTagName("a").Select(a => a.GetAttribute(attribute)).FirstOrDefault() ?? string.Empty}";

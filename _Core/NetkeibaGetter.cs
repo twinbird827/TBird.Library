@@ -221,7 +221,8 @@ namespace Netkeiba
 						}
 
 						// 追切場所
-						dic["コース"] = row.Cells[baseIndex + 0].GetInnerHtml();
+						// 一番時計の馬は span の印が付き、GetInnerHtml だとコース名でなく印を返す
+						dic["コース"] = row.Cells[baseIndex + 0].GetOwnText();
 						// 追切馬場
 						dic["馬場"] = row.Cells[baseIndex + 1].GetInnerHtml();
 						// 追切騎手

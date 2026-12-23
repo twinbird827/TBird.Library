@@ -47,5 +47,15 @@ namespace Netkeiba.Core.Tests
 
 			Assert.That(doc.QuerySelector("td")!.GetInnerHtml(), Is.Empty);
 		}
+
+		// 202610020812 の追切のコースのセル。一番時計の馬だけ span の印が付く。
+		[TestCase("<td nowrap=\"\">\nＣＷ\n<span class=\"IconWeekBestTime\">一番時計</span>\n</td>")]
+		[TestCase("<td nowrap=\"\">\nＣＷ\n\n</td>")]
+		public void OikiriCourseIgnoresBestTimeIcon(string td)
+		{
+			var doc = new HtmlParser().ParseDocument($"<table><tr>{td}</tr></table>");
+
+			Assert.That(doc.QuerySelector("td")!.GetOwnText(), Is.EqualTo("ＣＷ"));
+		}
 	}
 }
