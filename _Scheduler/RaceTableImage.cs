@@ -26,7 +26,8 @@ namespace Netkeiba.Scheduler
 			var race = predictions[0].Detail.Race;
 			var header = $"[{race.RaceId}] [{race.Place}] [R{race.RaceId.Right(2)}] [{race.Grade}] {race.CourseName}"
 				+ (start != null ? $" 発走 {start:HH:mm}" : string.Empty)
-				+ $" 予想 {DateTime.Now:HH:mm}";
+				+ $" 予想 {DateTime.Now:HH:mm}"
+				+ $" {RacePrediction.GetValueBetText(predictions, AppSetting.Instance.ValueLine)}";
 
 			(string, int) Text(string x) => (x, 0);
 			(string, int) Prob(RaceScore x) => (float.IsNaN(x.Score) ? "-" : $"{x.Score * 100:F1}%", x.Rank);
@@ -44,7 +45,7 @@ namespace Netkeiba.Scheduler
 					Num(x.Detail.Odds, "F1"),
 					float.IsNaN(x.EV.Score) ? Text("-") : ($"{x.EV.Score:F2}", x.EV.Rank),
 					Num(x.PlaceBreakEven, "F2"),
-					Num(x.Value, "F2"),
+					float.IsNaN(x.Value.Score) ? Text("-") : ($"{x.Value.Score:F2}", x.Value.Rank),
 				})
 				.Prepend(new[] { "枠", "馬番", "馬名", "勝率", "2着内", "3着内", "単勝", "EV", "複勝分岐", "割安度" }.Select(Text).ToArray())
 				.ToArray();

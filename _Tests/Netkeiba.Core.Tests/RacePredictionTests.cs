@@ -25,7 +25,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void ScratchedHorseIsLeftOutOfProbabilities()
 		{
-			var results = RacePrediction.CalculatePrediction(Race("2.0", "0", "4.0", "4.0"), new[] { 0d, 0d, 0.5 }).ToArray();
+			var results = RacePrediction.CalculatePrediction(Race("2.0", "0", "4.0", "4.0"), new[] { 0d, 0d, 0.5 }, 1.26).ToArray();
 			var runners = results.Where(x => x.Detail.Umaban != 2).ToArray();
 			var scratched = results.Single(x => x.Detail.Umaban == 2);
 
@@ -33,10 +33,10 @@ namespace Netkeiba.Core.Tests
 			Assert.That(runners.Sum(x => x.Win.Score), Is.EqualTo(1f).Within(1e-5f));
 			Assert.That(runners.Select(x => x.Win.Rank), Is.EqualTo(new[] { 1, 3, 2 }));
 			// モデルの出力が 0 の馬は市場と同じ評価なので割安度 1
-			Assert.That(runners[0].Value, Is.EqualTo(1f).Within(1e-5f));
-			Assert.That(runners[2].Value, Is.GreaterThan(1f));
+			Assert.That(runners[0].Value.Score, Is.EqualTo(1f).Within(1e-5f));
+			Assert.That(runners[2].Value.Score, Is.GreaterThan(1f));
 			Assert.That(runners[0].EV.Score, Is.EqualTo(runners[0].Win.Score * 2f).Within(1e-5f));
-			Assert.That(new[] { scratched.Win.Score, scratched.Top2.Score, scratched.Top3.Score, scratched.EV.Score, scratched.Value, scratched.PlaceBreakEven }, Is.All.NaN);
+			Assert.That(new[] { scratched.Win.Score, scratched.Top2.Score, scratched.Top3.Score, scratched.EV.Score, scratched.Value.Score, scratched.PlaceBreakEven }, Is.All.NaN);
 			Assert.That(new[] { scratched.Win.Rank, scratched.Top2.Rank, scratched.Top3.Rank, scratched.EV.Rank }, Is.All.Zero);
 		}
 
@@ -46,9 +46,26 @@ namespace Netkeiba.Core.Tests
 			Assert.That(() => RacePrediction.GetRunners(Race("0", "0")), Throws.InvalidOperationException.With.Message.Contains("発売前"));
 		}
 
-		private static RaceDetail[] Race(params string[] odds)
+		// 割安度は 2 番が 1、3 番と 4 番が 1 より大きく、最大は 4 番。1 番は取消
+		[TestCase("G1古", 1.1, 4, "割安買い(1.1以上) 4番")]
+		[TestCase("G1古", 1.26, 4, "割安買い(1.26以上) 4番")]
+		[TestCase("G1古", 3.0, 0, "割安買い(3以上) 見送り")]
+		[TestCase("G1障", 1.1, 0, "割安買い 対象外（障害）")]
+		[TestCase("未勝利障", 1.1, 0, "割安買い 対象外（障害）")]
+		public void OnlyTopValueHorseOverLineIsBought(string grade, double line, int umaban, string text)
 		{
-			var race = new Race(new Dictionary<string, object> { ["開催日"] = "2026/12/20", ["ﾗﾝｸ1"] = "G1古", ["馬場"] = "芝", ["距離"] = "2000" });
+			var results = RacePrediction.CalculatePrediction(RaceOf(grade, "0", "2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, line).ToArray();
+
+			Assert.That(results.Count(x => 1.1f <= x.Value.Score), Is.EqualTo(2));
+			Assert.That(results.Select(x => x.Value.Rank), Is.EqualTo(results.Select(x => x.Detail.Umaban == umaban ? 1 : 0)));
+			Assert.That(RacePrediction.GetValueBetText(results, line), Is.EqualTo(text));
+		}
+
+		private static RaceDetail[] Race(params string[] odds) => RaceOf("G1古", odds);
+
+		private static RaceDetail[] RaceOf(string grade, params string[] odds)
+		{
+			var race = new Race(new Dictionary<string, object> { ["開催日"] = "2026/12/20", ["ﾗﾝｸ1"] = grade, ["馬場"] = "芝", ["距離"] = "2000" });
 			return odds.Select((x, i) =>
 			{
 				// new Oikiri(x) はキーをインデクサで読むため、値は空でも追い切りのキーをすべて入れる

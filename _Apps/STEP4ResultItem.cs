@@ -23,7 +23,7 @@ namespace Netkeiba
 			Odds = Format(x.Detail.Odds, "F1");
 			EV = x.EV;
 			PlaceBreakEven = Format(x.PlaceBreakEven, "F2");
-			Value = Format(x.Value, "F2");
+			Value = x.Value;
 		}
 
 		private static string Format(float x, string format) => float.IsNaN(x) ? "-" : x.ToString(format);
@@ -49,7 +49,7 @@ namespace Netkeiba
 		public string PlaceBreakEven { get; set; }
 
 		/// <summary>割安度</summary>
-		public string Value { get; set; }
+		public RaceScore Value { get; set; }
 
 	}
 }
