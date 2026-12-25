@@ -31,8 +31,7 @@ namespace Netkeiba.Models
 		/// <summary>EV = 勝率 × 単勝</summary>
 		public RaceScore EV { get; } = new();
 
-		/// <summary>割安度 = 合計 1 にする前の勝率 ÷ 市場の勝率</summary>
-		/// <remarks>Rank は他の列と違って順位でなく、割安買いで買う馬だけ 1、他の馬は 0</remarks>
+		/// <summary>割安度（合計 1 にする前の勝率 ÷ 市場の勝率）。Rank は順位でなく、割安買いで買う馬だけ 1、他の馬は 0</summary>
 		public RaceScore Value { get; } = new();
 
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
