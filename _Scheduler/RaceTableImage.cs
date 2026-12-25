@@ -9,7 +9,7 @@ namespace Netkeiba.Scheduler
 		private const float FontSize = 18;
 		private const float Padding = 8;
 
-		// _Apps/App.xaml の S4CellItem / S4EVCellItem の DataTrigger と揃え、WPF と同じ見た目で上位馬を拾えるようにする
+		// _Apps/App.xaml の S4ScoreLabel の DataTrigger と揃え、WPF と同じ見た目で上位馬を拾えるようにする
 		private static readonly Dictionary<int, (SKColor Back, SKColor Fore)> RankColors = new()
 		{
 			{ 1, (SKColors.Red, SKColors.White) },
@@ -42,19 +42,22 @@ namespace Netkeiba.Scheduler
 					Prob(x.Win),
 					Prob(x.Top2),
 					Prob(x.Top3),
+					Text(float.IsNaN(x.OutRate) ? "-" : $"{x.OutRate * 100:F1}%"),
 					Num(x.Detail.Odds, "F1"),
 					float.IsNaN(x.EV.Score) ? Text("-") : ($"{x.EV.Score:F2}", x.EV.Rank),
 					Num(x.PlaceBreakEven, "F2"),
 					float.IsNaN(x.Value.Score) ? Text("-") : ($"{x.Value.Score:F2}", x.Value.Rank),
 				})
-				.Prepend(new[] { "枠", "馬番", "馬名", "勝率", "2着内", "3着内", "単勝", "EV", "複勝分岐", "割安度" }.Select(Text).ToArray())
+				.Prepend(new[] { "枠", "馬番", "馬名", "勝率", "2着内", "3着内", "圏外率", "単勝", "EV", "複勝分岐", "割安度" }.Select(Text).ToArray())
 				.ToArray();
+			var grays = predictions.Select(x => x.IsAvoid).Prepend(false).ToArray();
 
 			using var typeface = SKTypeface.FromFamilyName("Meiryo");
 			using var boldTypeface = SKTypeface.FromFamilyName("Meiryo", SKFontStyle.Bold);
 			using var font = new SKFont(typeface, FontSize);
 			using var boldFont = new SKFont(boldTypeface, FontSize);
 			using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
+			using var grayPaint = new SKPaint { Color = SKColors.Gray, IsAntialias = true };
 			using var line = new SKPaint { Color = SKColors.LightGray, StrokeWidth = 1 };
 
 			var widths = Enumerable.Range(0, rows[0].Length).Select(c => rows.Max(r => boldFont.MeasureText(r[c].Item1)) + Padding * 2).ToArray();
@@ -88,7 +91,7 @@ namespace Netkeiba.Scheduler
 					}
 					else
 					{
-						canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, font, paint);
+						canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, font, grays[r] ? grayPaint : paint);
 					}
 					x += widths[c];
 				}

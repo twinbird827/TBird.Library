@@ -223,6 +223,9 @@
 							<DataTrigger Binding="{Binding Result}" Value="3">
 								<Setter Property="FontWeight" Value="Bold" />
 							</DataTrigger>
+							<DataTrigger Binding="{Binding IsAvoid}" Value="True">
+								<Setter Property="Foreground" Value="Gray" />
+							</DataTrigger>
 						</Style.Triggers>
 					</Style>
 				</ListView.ItemContainerStyle>
@@ -257,6 +260,8 @@
 								</DataTemplate>
 							</GridViewColumn.CellTemplate>
 						</GridViewColumn>
+						<GridViewColumn Header="圏外率"
+										DisplayMemberBinding="{Binding OutRate}" />
 						<GridViewColumn Header="単勝"
 										DisplayMemberBinding="{Binding Odds}" />
 						<GridViewColumn Header="EV">
