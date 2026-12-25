@@ -37,6 +37,12 @@ namespace Netkeiba.Models
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
 		public float PlaceBreakEven => 1f / Top3.Score;
 
+		/// <summary>圏外率（4 着以下になる確率）</summary>
+		public float OutRate => 1f - Top3.Score;
+
+		/// <summary>グレーにする馬（圏外率が高いか割高で、買わない方がよい馬）か</summary>
+		public bool IsAvoid { get; private set; }
+
 		public int Result { get; set; }
 
 		public string Name { get; set; } = string.Empty;
@@ -123,7 +129,7 @@ namespace Netkeiba.Models
 					var scores = current.Model.Predict(rows.SelectMany(x => x).ToArray(), ValueHistory.Columns.Length)
 						.Select((score, i) => (valueRace.Targets[i].Horse, score))
 						.ToDictionary(x => x.Horse, x => x.score);
-					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray(), AppSetting.Instance.ValueLine).ToArray();
+					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray(), AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} のスコアを計算しました。");
 
@@ -200,7 +206,9 @@ namespace Netkeiba.Models
 		/// <summary>割安度モデルの出力から全馬の予想を馬番順に返す。単勝の無い馬の値は欠損にする</summary>
 		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数オッズに足す値）</param>
 		/// <param name="line">割安買いの線</param>
-		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores, double line)
+		/// <param name="outRateLine">圏外の線</param>
+		/// <param name="overpricedLine">割高の線</param>
+		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores, double line, double outRateLine, double overpricedLine)
 		{
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
@@ -220,6 +228,7 @@ namespace Netkeiba.Models
 					x.Top3.Score = i < 0 ? float.NaN : (float)(p1[i] + p2[i] + p3[i]);
 					x.EV.Score = x.Win.Score * detail.Odds;
 					x.Value.Score = i < 0 ? float.NaN : (float)values[i];
+					x.IsAvoid = 0 <= i && !IsHurdle(detail.Race) && (outRateLine < 1 - (p1[i] + p2[i] + p3[i]) || values[i] < overpricedLine);
 					return x;
 				})
 				.ToArray();
@@ -249,7 +258,7 @@ namespace Netkeiba.Models
 		}
 
 		/// <summary>障害レースか</summary>
-		/// <remarks>割安買いの線は障害を除いたレースで検証したので、障害では買わない</remarks>
+		/// <remarks>割安買い・圏外・割高の線はどれも障害を除いたレースで決めたので、障害では買いもグレーも付けない</remarks>
 		private static bool IsHurdle(Race race) => race.Grade.ToString().EndsWith('障');
 	}
 

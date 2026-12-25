@@ -56,5 +56,22 @@ namespace Netkeiba
 		}
 		// 項目の無い json を読んだときも既定値が残るよう、コンストラクターでなくここに置く
 		private double _ValueLine = 1.26;
+
+		/// <summary>圏外の線（圏外率がこの値を超える馬をグレーにする）</summary>
+		public double OutRateLine
+		{
+			get => GetProperty(_OutRateLine);
+			set => SetProperty(ref _OutRateLine, value);
+		}
+		private double _OutRateLine = 0.95;
+
+		/// <summary>割高の線（割安度がこの値を下回る馬をグレーにする）</summary>
+		/// <remarks>0.82 は 2020〜2022 年の全馬の割安度の下から 3 割の境目（学習の seed は 1）。seed や特徴量を変えると割安度の分布が変わるので、線を引き直す</remarks>
+		public double OverpricedLine
+		{
+			get => GetProperty(_OverpricedLine);
+			set => SetProperty(ref _OverpricedLine, value);
+		}
+		private double _OverpricedLine = 0.82;
 	}
 }

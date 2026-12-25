@@ -24,6 +24,8 @@ namespace Netkeiba
 			EV = x.EV;
 			PlaceBreakEven = Format(x.PlaceBreakEven, "F2");
 			Value = x.Value;
+			OutRate = Format(x.OutRate, "P1");
+			IsAvoid = x.IsAvoid;
 		}
 
 		private static string Format(float x, string format) => float.IsNaN(x) ? "-" : x.ToString(format);
@@ -50,6 +52,12 @@ namespace Netkeiba
 
 		/// <summary>割安度</summary>
 		public RaceScore Value { get; set; }
+
+		/// <summary>圏外率</summary>
+		public string OutRate { get; set; }
+
+		/// <summary>行をグレーにするか</summary>
+		public bool IsAvoid { get; set; }
 
 	}
 }

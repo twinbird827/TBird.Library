@@ -23,4 +23,4 @@
 - 実行時刻にユーザーがログオンしていること。タスクはログオン中のみ実行で登録される。
 - weekly の失敗を raceday 起動後に WPF で直したら、raceday タスクを再実行する。raceday は起動時の `model\Value.json` を使い続ける。
 - 割安買いは予想した時点のオッズで決まるので、発走 10 分前の画像と、その後に WPF で開いた結果とで変わることがある。検証した買い方に近いのは発走前の判定の方である。
-- 割安買いの線は `_Tools\Netkeiba\lib\app-setting.json` の `ValueLine` で変える（WPF を閉じてから書く）。値は起動時に読むので、WPF と raceday を起動し直すまで効かない。
+- 割安買いの線は `ValueLine`、行をグレーにする圏外の線は `OutRateLine`、割高の線は `OverpricedLine` で、どれも `_Tools\Netkeiba\lib\app-setting.json` で変える（WPF を閉じてから書く）。値は起動時に読むので、WPF と raceday を起動し直すまで効かない。

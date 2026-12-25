@@ -6,9 +6,10 @@ namespace Netkeiba.Models
 {
 	public static class RacePredictionExtension
 	{
+		/// <summary>グレーの馬と値の無い馬を除いて順位を付け、除いた馬の Rank は 0 のまま残す</summary>
 		public static void CalculateRank(this RacePrediction[] results, Func<RacePrediction, RaceScore> func)
 		{
-			results.Where(x => !float.IsNaN(func(x).Score)).OrderByDescending(x => func(x).Score).ForEach((x, i) =>
+			results.Where(x => !x.IsAvoid && !float.IsNaN(func(x).Score)).OrderByDescending(x => func(x).Score).ForEach((x, i) =>
 				func(x).Rank = i + 1
 			);
 		}
