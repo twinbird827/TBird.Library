@@ -268,8 +268,13 @@
 						</GridViewColumn>
 						<GridViewColumn Header="複勝分岐"
 										DisplayMemberBinding="{Binding PlaceBreakEven}" />
-						<GridViewColumn Header="割安度"
-										DisplayMemberBinding="{Binding Value}" />
+						<GridViewColumn Header="割安度">
+							<GridViewColumn.CellTemplate>
+								<DataTemplate>
+									<ContentControl Content="{Binding Value}" ContentTemplate="{StaticResource S4EVCellItem}" />
+								</DataTemplate>
+							</GridViewColumn.CellTemplate>
+						</GridViewColumn>
 					</GridView>
 				</ListView.View>
 			</ListView>

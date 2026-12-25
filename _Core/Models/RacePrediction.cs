@@ -32,7 +32,8 @@ namespace Netkeiba.Models
 		public RaceScore EV { get; } = new();
 
 		/// <summary>割安度 = 合計 1 にする前の勝率 ÷ 市場の勝率</summary>
-		public float Value { get; private set; } = float.NaN;
+		/// <remarks>Rank は他の列と違って順位でなく、割安買いで買う馬だけ 1、他の馬は 0</remarks>
+		public RaceScore Value { get; } = new();
 
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
 		public float PlaceBreakEven => 1f / Top3.Score;
@@ -123,7 +124,7 @@ namespace Netkeiba.Models
 					var scores = current.Model.Predict(rows.SelectMany(x => x).ToArray(), ValueHistory.Columns.Length)
 						.Select((score, i) => (valueRace.Targets[i].Horse, score))
 						.ToDictionary(x => x.Horse, x => x.score);
-					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray()).ToArray();
+					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray(), AppSetting.Instance.ValueLine).ToArray();
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} のスコアを計算しました。");
 
@@ -199,11 +200,13 @@ namespace Netkeiba.Models
 
 		/// <summary>割安度モデルの出力から全馬の予想を馬番順に返す。単勝の無い馬の値は欠損にする</summary>
 		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数オッズに足す値）</param>
-		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores)
+		/// <param name="line">割安買いの線</param>
+		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores, double line)
 		{
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
 			var probs = market.Select((p, i) => 1 / (1 + Math.Exp(-(RacePredictionExtension.Logit(p) + scores[i])))).ToArray();
+			var values = probs.Select((p, i) => p / market[i]).ToArray();
 			var sum = probs.Sum();
 			var p1 = probs.Select(p => p / sum).ToArray();
 			var (p2, p3) = RacePredictionExtension.Harville(p1);
@@ -217,7 +220,7 @@ namespace Netkeiba.Models
 					x.Top2.Score = i < 0 ? float.NaN : (float)(p1[i] + p2[i]);
 					x.Top3.Score = i < 0 ? float.NaN : (float)(p1[i] + p2[i] + p3[i]);
 					x.EV.Score = x.Win.Score * detail.Odds;
-					x.Value = i < 0 ? float.NaN : (float)(probs[i] / market[i]);
+					x.Value.Score = i < 0 ? float.NaN : (float)values[i];
 					return x;
 				})
 				.ToArray();
@@ -226,8 +229,29 @@ namespace Netkeiba.Models
 			results.CalculateRank(x => x.Top3);
 			results.CalculateRank(x => x.EV);
 
+			// 線の検証と同じ精度にするため、float に落とす前の値で比べる
+			var buy = Array.FindIndex(values, x => line <= x && x == values.Max());
+			if (0 <= buy && !IsHurdle(runners[buy].Race))
+			{
+				results[Array.IndexOf(details, runners[buy])].Value.Rank = 1;
+			}
+
 			return results.OrderBy(x => x.Detail.Umaban);
 		}
+
+		/// <summary>割安買いの判定（買う馬の馬番・見送り・対象外）を見出しの文字で返す</summary>
+		/// <param name="line">CalculatePrediction に渡した割安買いの線</param>
+		public static string GetValueBetText(RacePrediction[] predictions, double line)
+		{
+			if (IsHurdle(predictions[0].Detail.Race)) return "割安買い 対象外（障害）";
+
+			var buy = predictions.FirstOrDefault(x => x.Value.Rank == 1);
+			return $"割安買い({line}以上) " + (buy == null ? "見送り" : $"{buy.Detail.Umaban}番");
+		}
+
+		/// <summary>障害レースか</summary>
+		/// <remarks>割安買いの線は障害を除いたレースで検証したので、障害では買わない</remarks>
+		private static bool IsHurdle(Race race) => race.Grade.ToString().EndsWith('障');
 	}
 
 	public class RaceScore
