@@ -76,15 +76,24 @@ namespace Netkeiba.Models
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
 				var getShutsuba = false;
-				var racearr = new List<Dictionary<string, string>>();
 
 				MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データを取得します。");
 				if (!await conn.ExistsOrigAsync(raceid))
 				{
-					racearr = await NetkeibaGetter.GetRaceShutubas(raceid);
+					var racearr = await NetkeibaGetter.GetRaceShutubas(raceid);
 					await conn.BeginTransaction();
 					await conn.InsertShutsubaAsync(racearr);
 					await conn.InsertOikiriAsync(raceid);
+					// 発走 10 分前（scheduler の予想時刻）のオッズは予想後に消えるので、API から取った回だけ残す。
+					// 発走後に開いたレースのオッズは確定オッズで、予想時のオッズの記録にならないので残さない
+					if (IsBeforeStart(racearr.FirstOrDefault(), DateTime.Now))
+					{
+						var odds = racearr
+							.Select(x => (umaban: x["馬番"].Int32(), odds: x["単勝"].GetSingle(), placeLow: x["複勝下限"].GetSingle(), placeHigh: x["複勝上限"].GetSingle()))
+							.Where(x => 0 < x.odds)
+							.ToArray();
+						await conn.InsertOddsAsync(raceid, odds, DateTime.Now);
+					}
 					conn.Commit();
 					getShutsuba = true;
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データが取得できました。");
@@ -92,19 +101,6 @@ namespace Netkeiba.Models
 
 				try
 				{
-					// 発走 10 分前（scheduler の予想時刻）のオッズは予想後に消えるので、API から取った回だけ残す。
-					// 発走後に開いたレースのオッズは確定オッズで、予想時のオッズの記録にならないので残さない
-					if (getShutsuba && IsBeforeStart(racearr.FirstOrDefault(), DateTime.Now))
-					{
-						var odds = racearr
-							.Select(x => (umaban: x["馬番"].Int32(), odds: x["単勝"].GetSingle(), placeLow: x["複勝下限"].GetSingle(), placeHigh: x["複勝上限"].GetSingle()))
-							.Where(x => 0 < x.odds)
-							.ToArray();
-						await conn.BeginTransaction();
-						await conn.InsertOddsAsync(raceid, odds, DateTime.Now);
-						conn.Commit();
-					}
-
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データをデータベースから取得します。");
 					var race = await conn.GetShutsubaRaceAsync(raceid).FirstOrDefaultAsync();
 					if (race == null) return Array.Empty<RacePrediction>();
