@@ -52,10 +52,7 @@ namespace TBird.Core
 					throw new TimeoutException("The process was interrupted.", new OperationCanceledException(tmp.Token));
 				}
 
-				if (task.Exception?.InnerException != null)
-				{
-					throw new TimeoutException("The process was interrupted.", task.Exception.InnerException);
-				}
+				await task.ConfigureAwait(false);
 			}
 		}
 

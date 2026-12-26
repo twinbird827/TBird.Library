@@ -117,7 +117,7 @@ namespace TBird.Core
 						if (!nextloop) break;
 					}
 				}
-				catch (TimeoutException)
+				catch (TimeoutException) when (_cts.IsCancellationRequested)
 				{
 					// no process
 				}

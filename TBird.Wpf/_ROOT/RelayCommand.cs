@@ -96,7 +96,7 @@ namespace TBird.Wpf
 						// 処理実行
 						await WpfUtil.ExecuteOnBACK(() => func(x).Cts(_cts)).ConfigureAwait(false);
 					}
-					catch (TimeoutException)
+					catch (TimeoutException) when (_cts.IsCancellationRequested)
 					{
 						// ｽｷｯﾌﾟ
 					}
