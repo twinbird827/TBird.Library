@@ -67,9 +67,15 @@ namespace TBird.Wpf
 		{
 			_action = x =>
 			{
-				ChangeExecuting(true);
-				action(x);
-				ChangeExecuting(false);
+				try
+				{
+					ChangeExecuting(true);
+					action(x);
+				}
+				finally
+				{
+					ChangeExecuting(false);
+				}
 			};
 			_predicate = predicate;
 		}
