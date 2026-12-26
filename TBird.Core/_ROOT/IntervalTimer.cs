@@ -51,7 +51,7 @@ namespace TBird.Core
 					// 非同期処理を実行
 					await _func().Cts(_cts).ConfigureAwait(false);
 				}
-				catch (TimeoutException)
+				catch (TimeoutException) when (_cts.IsCancellationRequested)
 				{
 					// ｷｬﾝｾﾙ時はｽｷｯﾌﾟ
 				}
