@@ -13,6 +13,6 @@ SQL Serverデータベースプロバイダー実装（`Microsoft.Data.SqlClient
   - `datasource`（必須, サーバ）
   - `userid` / `password`（SQL認証。省略時は Windows 認証相当）
   - `initialcatalog`（既定 `master`）
-  - `connecttimeout`（既定 `15000`）
+  - `connecttimeout`（秒単位、既定 `15`）
   - `trustservercertificate`（既定 `false`）
 - 依存: `Microsoft.Data.SqlClient`（`System.Data.SqlClient` ではない）
