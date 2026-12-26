@@ -68,11 +68,11 @@ namespace TBird.Core
 		/// <param name="task">非同期ﾀｽｸ</param>
 		/// <param name="timeout">ﾀｲﾑｱｳﾄ時間</param>
 		/// <returns></returns>
-		public static Task Timeout(this Task task, TimeSpan timeout, CancellationTokenSource? src)
+		public static async Task Timeout(this Task task, TimeSpan timeout, CancellationTokenSource? src)
 		{
 			using (var cts = new CancellationTokenSource(timeout))
 			{
-				return task.Cts(src, cts);
+				await task.Cts(src, cts).ConfigureAwait(false);
 			}
 		}
 

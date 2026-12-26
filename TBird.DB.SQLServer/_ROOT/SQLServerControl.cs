@@ -20,7 +20,7 @@ namespace TBird.DB.SQLServer
 				UserID = dic.Get("userid"),
 				Password = dic.Get("password"),
 				InitialCatalog = dic.Get("initialcatalog", "master"),
-				ConnectTimeout = int.Parse(dic.Get("connecttimeout", "15000")),
+				ConnectTimeout = int.Parse(dic.Get("connecttimeout", "15")),
 				TrustServerCertificate = bool.Parse(dic.Get("trustservercertificate", "false")),
 			};
 
