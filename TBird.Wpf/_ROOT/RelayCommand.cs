@@ -67,9 +67,15 @@ namespace TBird.Wpf
 		{
 			_action = x =>
 			{
-				ChangeExecuting(true);
-				action(x);
-				ChangeExecuting(false);
+				try
+				{
+					ChangeExecuting(true);
+					action(x);
+				}
+				finally
+				{
+					ChangeExecuting(false);
+				}
 			};
 			_predicate = predicate;
 		}
@@ -96,7 +102,7 @@ namespace TBird.Wpf
 						// 処理実行
 						await WpfUtil.ExecuteOnBACK(() => func(x).Cts(_cts)).ConfigureAwait(false);
 					}
-					catch (TimeoutException)
+					catch (TimeoutException) when (_cts.IsCancellationRequested)
 					{
 						// ｽｷｯﾌﾟ
 					}

@@ -21,7 +21,7 @@ namespace TBird.DB
 
 		private DbTransaction _tran;
 
-		private TimeSpan _timeout => TimeSpan.FromMilliseconds(_conn.ConnectionTimeout);
+		private TimeSpan _timeout => TimeSpan.FromSeconds(_conn.ConnectionTimeout);
 
 		private Stopwatch _stopwatch = new Stopwatch();
 
