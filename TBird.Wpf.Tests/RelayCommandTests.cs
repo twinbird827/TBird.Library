@@ -38,12 +38,7 @@ namespace TBird.Wpf.Tests
 		public void CanExecuteAgainAfterException()
 		{
 			var expected = new InvalidOperationException();
-			var count = 0;
-			Action<object> action = _ =>
-			{
-				count++;
-				throw expected;
-			};
+			Action<object> action = _ => throw expected;
 			var command = RelayCommand.Create(action);
 
 			command.Execute(null);
@@ -53,7 +48,6 @@ namespace TBird.Wpf.Tests
 
 			command.Execute(null);
 
-			Assert.That(count, Is.EqualTo(2));
 			Assert.That(_service.Exceptions, Is.EqualTo(new[] { expected, expected }));
 		}
 
