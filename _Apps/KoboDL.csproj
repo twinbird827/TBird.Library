@@ -6,7 +6,12 @@
     <Nullable>enable</Nullable>
     <UseWPF>true</UseWPF>
     <SatelliteResourceLanguages>_</SatelliteResourceLanguages>
+    <ApplicationIcon>idfeZ1zRVL_logos.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="idfeZ1zRVL_logos.ico" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\TBird.Core\TBird.Core.csproj" />
