@@ -11,8 +11,6 @@ namespace Netkeiba.Core.Tests
 		// ダートはクラス名が違う
 		[TestCase("<span class=\"Item04\"> 重</span>", "重")]
 		[TestCase("<span class=\"Item04\"> 不</span>", "不良")]
-		// 前の表記
-		[TestCase("<span class=\"Item03\">/ 馬場:稍</span>", "稍重")]
 		// 馬場状態の発表前
 		[TestCase("", "")]
 		public void ParseTrackConditionReturnsResultNotation(string item, string expected)

@@ -708,8 +708,7 @@ namespace Netkeiba
 		{
 			// 芝は Item03、ダートは Item04 に入る
 			var text = doc.QuerySelector(".RaceData01 .Item03, .RaceData01 .Item04")?.TextContent ?? string.Empty;
-			// 前は「/ 馬場:稍」の表記だったので、戻っても読めるようにする
-			var cond = text.Replace("/", "").Replace("馬場:", "").Trim();
+			var cond = text.Trim();
 			return cond switch
 			{
 				"不" => "不良",
