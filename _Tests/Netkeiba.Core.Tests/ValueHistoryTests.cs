@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Netkeiba.Models;
 using NUnit.Framework;
+using TBird.Core;
 
 namespace Netkeiba.Core.Tests
 {
@@ -96,6 +97,62 @@ namespace Netkeiba.Core.Tests
 			var data = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, odds);
 
 			Assert.That(data.Rows, Is.EqualTo(races[0].Targets.Concat(races[3].Targets)));
+		}
+
+		[Test]
+		public void EdgesIgnoreRunsBefore2010()
+		{
+			// 区切りは 10 種類を超える値が無いと作られない
+			ValueRace[] Create() => Enumerable.Range(1, 3)
+				.Select(d => SetFeature(Race($"r{d}", $"2010/06/0{d}", "h1", "h2", "h3", "h4", "h5"), "Weight", i => d * 10 + i))
+				.ToArray();
+			var old = CreateRaces2009().Select(x => SetFeature(x, "Weight", i => 1000 + i));
+
+			var edges = new ValueHistory(old.Concat(Create()), 0).Edges;
+
+			Assert.That(edges, Has.Some.Not.Null);
+			Assert.That(edges, Is.EqualTo(new ValueHistory(Create(), 0).Edges));
+		}
+
+		// 2010 年より前の追切は空の行なので、追切の条件の列だけ集計に入れない
+		[TestCase("差_条件_OikiriRating", 0, 0)]
+		[TestCase("差_条件_Gender", 2, 0.4)]
+		public void OikiriConditionsIgnoreRunsBefore2010(string column, double win, double expected)
+		{
+			var target = Race("r1", "2010/06/01", "h1", "h2", "h3", "h4", "h5");
+			var races = CreateRaces2009().Append(target).ToArray();
+			foreach (var name in new[] { "OikiriRating", "Gender" }) races.ForEach(x => SetFeature(x, name, i => i == 0 ? 1 : 0));
+
+			var values = new ValueHistory(races, 0).CreateMatrix([target.Targets[0]]);
+
+			Assert.That(values[Array.IndexOf(ValueHistory.Columns, column)], Is.EqualTo(Math.Log((win + 20) / (expected + 20))).Within(1e-6));
+		}
+
+		[Test]
+		public void TrainingStartsAt2010()
+		{
+			var first = Race("r1", "2010/01/01", "h1", "h2", "h3", "h4", "h5");
+			var races = CreateRaces2009().Append(first).ToArray();
+			var odds = races.SelectMany(x => x.Targets).ToDictionary(x => (x.Race.RaceId, x.Umaban), _ => 5.0);
+
+			var data = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, odds);
+
+			Assert.That(data.Rows, Is.EqualTo(first.Targets));
+		}
+
+		// 1 日分だけだと基準タイムが無く、2010 年用の回帰の学習行が 0 行になる
+		private static ValueRace[] CreateRaces2009() =>
+		[
+			Race("p1", "2009/12/30", "h1", "h2", "h3", "h4", "h5"),
+			Race("p2", "2009/12/31", "h1", "h2", "h3", "h4", "h5"),
+		];
+
+		/// <param name="value">race.Targets の位置ごとの値</param>
+		private static ValueRace SetFeature(ValueRace race, string name, Func<int, float> value)
+		{
+			var column = Array.IndexOf(OptimizedHorseFeatures.GetFeaturesNames(), name);
+			race.Targets.ForEach((x, i) => x.Features![column] = value(i));
+			return race;
 		}
 
 		private static float Get(string raceid, int gap, string horse, string column)

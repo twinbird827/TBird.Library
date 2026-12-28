@@ -14,7 +14,7 @@ namespace Netkeiba.Models
 		/// <summary>予想時の DB が持つのは金曜の weekly までの結果なので、学習でも直前の走を同じだけ見ない</summary>
 		public const int DefaultGapDays = 3;
 
-		// 市場の勝率に直す指数。2010〜2019 年の結果で 1 着の対数尤度が最大の値
+		// 市場の勝率に直す指数。FinalPower は 2010〜2019 年、PrePower は 2016〜2019 年の結果で 1 着の対数尤度が最大の値
 		private const double FinalPower = 1.0101548;
 		private const double PrePower = 1.0544380;
 
@@ -22,6 +22,8 @@ namespace Netkeiba.Models
 		private const int ShortGapDays = 7;
 		private const int NearDistance = 200;
 		private const int MinJockeyRides = 30;
+		// 2010 年より前の追切は空の行で、値が 0 になり評価の低い追切に混ざる
+		private static readonly DateTime EdgeStart = new(2010, 1, 1);
 		private static readonly DateTime EdgeEnd = new(2016, 1, 1);
 
 		private const string RegressionParameters = "objective=regression learning_rate=0.03 num_leaves=15 min_data_in_leaf=1000 feature_fraction=1.0 bagging_fraction=0.8 bagging_freq=1 lambda_l2=50 verbosity=-1 num_threads=8 seed=1";
@@ -117,6 +119,7 @@ namespace Netkeiba.Models
 		];
 
 		private static readonly int[] ConditionIndexes = ConditionNames.Select(x => Array.IndexOf(Columns, x)).ToArray();
+		private static readonly bool[] OikiriConditions = ConditionNames.Select(x => x.StartsWith("Oikiri", StringComparison.Ordinal)).ToArray();
 		private static readonly int AgeIndex = Array.IndexOf(FeatureNames, "Age");
 		private static readonly int RestDaysIndex = Array.IndexOf(FeatureNames, "RestDays");
 		private static readonly int RaceCountIndex = Array.IndexOf(FeatureNames, "RaceCount");
@@ -157,7 +160,7 @@ namespace Netkeiba.Models
 			Regressions = model?.Regressions ?? CreateRegressions(targets, actuals);
 			SetResiduals(targets, actuals);
 
-			// 予想では区切った後の値しか使わない。常駐中に 80 万行の行列を持ち続けない
+			// 予想では区切った後の値しか使わない。常駐中に行列を持ち続けない
 			if (model != null) targets.ForEach(x => x.Features = null);
 		}
 
@@ -318,7 +321,7 @@ namespace Netkeiba.Models
 
 		private double[]?[] CreateEdges(ValueRun[] targets)
 		{
-			var early = targets.Where(x => x.Race.Date < EdgeEnd).ToArray();
+			var early = targets.Where(x => EdgeStart <= x.Race.Date && x.Race.Date < EdgeEnd).ToArray();
 			return ConditionIndexes.Select(c =>
 			{
 				var values = early.Select(x => GetRaw(x, c)).Where(x => !double.IsNaN(x)).ToArray();
@@ -468,6 +471,7 @@ namespace Netkeiba.Models
 					}
 					for (var c = 0; c < _conditions.Length; c++)
 					{
+						if (OikiriConditions[c] && run.Race.Date < EdgeStart) continue;
 						var sums = _conditions[c].GetValueOrDefault(run.Conditions[c]);
 						_conditions[c][run.Conditions[c]] = (sums.Win + win, sums.Expected + expected);
 					}
