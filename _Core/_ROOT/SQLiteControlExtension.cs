@@ -545,7 +545,7 @@ LEFT JOIN t_uma u ON d.馬ID = u.馬ID
 		private static async Task<ValueRace[]> ReadValueRacesAsync(this SQLiteControl conn, string sql, string parameter, Dictionary<string, float[]>? features = null)
 		{
 			var strings = new Dictionary<string, string>();
-			// 同じ ID の文字列が 80 万行で繰り返すので 1 つを使い回す
+			// 同じ ID の文字列が繰り返すので 1 つを使い回す
 			string Intern(string x) => strings.TryGetValue(x, out var value) ? value : strings[x] = x;
 
 			var races = new Dictionary<string, (Func<ValueRun[], ValueRace> Create, List<ValueRun> Runs)>();

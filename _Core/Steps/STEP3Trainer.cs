@@ -14,8 +14,8 @@ namespace Netkeiba
 		private const string Parameters = "objective=binary learning_rate=0.03 num_leaves=15 min_data_in_leaf=1000 feature_fraction=0.3 bagging_fraction=0.8 bagging_freq=1 lambda_l2=50 verbosity=-1 num_threads=8 seed=1";
 		private const int MaxIterations = 1000;
 
-		// 発走前オッズがあるのは 2016 年以降
-		private static readonly DateTime Start = new(2016, 1, 1);
+		// 発走前オッズがあるのは 2010 年以降
+		private static readonly DateTime Start = new(2010, 1, 1);
 		private const int MinHorses = 5;
 
 		/// <returns>直近 1 年の検証での、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</returns>
