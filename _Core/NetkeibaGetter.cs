@@ -507,6 +507,28 @@ namespace Netkeiba
 			return arr;
 		}
 
+		private static string ReplaceJapanesePrice(string input)
+		{
+			decimal ToDecimal(Group g) => g.Success ? decimal.Parse(g.Value) : 0;
+
+			var clean = Regex.Replace(input.Replace(",", ""), @"<[^>]*>|(?:(?<oku>\d+)億)?(?<man>\d+(?:\.\d+)?)万|(?<oku>\d+)億",
+				m => m.Value.StartsWith("<")
+					? ""
+					: ((long)(ToDecimal(m.Groups["oku"]) * 100000000 + ToDecimal(m.Groups["man"]) * 10000)).ToString()
+			);
+			return clean;
+		}
+
+		public static long CalculateSeri(string input)
+		{
+			var clean = ReplaceJapanesePrice(input);
+
+			var match = Regex.Match(clean, @"(\d+)円");
+			return match.Success
+				? long.Parse(match.Groups[1].Value)
+				: 0;
+		}
+
 		public static async Task<Dictionary<string, string>> GetUmaInfo(string uma, string name)
 		{
 
@@ -550,35 +572,13 @@ namespace Netkeiba
 			}
 			await SetKetto();
 
-			string ReplaceJapanesePrice(string input)
-			{
-				var clean = Regex.Replace(input.Replace(",", ""), @"<[^>]*>|(\d+(?:\.\d+)?)万",
-					m => m.Value.Contains("万")
-						? ((long)(decimal.Parse(m.Groups[1].Value) * 10000)).ToString()
-						: ""
-				);
-				return clean;
-			}
-
 			long CalculatePrice(string input)
 			{
-				// HTMLタグ除去 + カンマ除去 + 万を0000に置換
 				var clean = ReplaceJapanesePrice(input);
 
 				var match = Regex.Match(clean, @"(\d+)[円]?[/:：／\s]+(\d+)口");
 				return match.Success
 					? long.Parse(match.Groups[1].Value) * long.Parse(match.Groups[2].Value)
-					: 0;
-			}
-
-			long CalculateSeri(string input)
-			{
-				// HTMLタグ除去 + カンマ除去 + 万を0000に置換
-				var clean = ReplaceJapanesePrice(input);
-
-				var match = Regex.Match(clean, @"(\d+)円");
-				return match.Success
-					? long.Parse(match.Groups[1].Value)
 					: 0;
 			}
 
