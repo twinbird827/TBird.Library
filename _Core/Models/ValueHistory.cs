@@ -22,7 +22,7 @@ namespace Netkeiba.Models
 		private const int ShortGapDays = 7;
 		private const int NearDistance = 200;
 		private const int MinJockeyRides = 30;
-		// 2010 年より前の追切は空の行で、値が 0 になり評価の低い追切に混ざる
+		// 2010 年より前の追切は空の行なので、値が欠損か全頭同じ中央の値になり、2010 年以降の追切の集計に混ざる
 		private static readonly DateTime EdgeStart = new(2010, 1, 1);
 		private static readonly DateTime EdgeEnd = new(2016, 1, 1);
 
