@@ -1,5 +1,6 @@
 using Netkeiba.Models;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using TBird.Core;
@@ -45,6 +46,8 @@ namespace Netkeiba
 			var insertCount = 0;
 			var failedCount = 0;
 			var batchSize = 100;
+			// 予想時の Elo は DefaultGapDays 日前より前の結果までなので、学習でもそれまで反映を待たせる
+			var eloQueue = new Queue<RaceDetail[]>();
 
 			await conn.BeginTransaction();
 
@@ -55,6 +58,7 @@ namespace Netkeiba
 					var details = conn.GetRaceDetailsAsync(race).ToBlockingEnumerable().ToArray();
 					var tcd = PreviousDataSets.GetTrackConditionDistances(race);
 
+					PreviousDataSets.AdvanceElo(eloQueue, race.RaceDate);
 					details.ForEach(x => x.SetHistoricalData(PreviousDataSets.GetHorses(x), details, tcd));
 
 					if (!already.Contains(race.RaceId))
@@ -82,7 +86,7 @@ namespace Netkeiba
 					}
 
 					details.ForEach(PreviousDataSets.AddHistory);
-					PreviousDataSets.UpdateElo(details);
+					eloQueue.Enqueue(details);
 
 					MessageService.Debug($"訓練データ生成完了：{race.RaceId} {race.RaceDate}");
 				}

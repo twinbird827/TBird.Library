@@ -292,7 +292,9 @@ namespace Netkeiba
 				// 馬場(芝 or ダート)
 				var baba = left == "ダ" ? "ダート" : "芝";
 				// 馬場状態
-				var cond = Regex.Match(racedata01.InnerHtml, @"馬場:(?<x>[^\<]+)").Groups["x"].Value;
+				var cond = ParseTrackCondition(raceparser);
+				// 表記が変わって読めなくなっても予想は続くので、気付けるように残す
+				if (cond.Length == 0) MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表に馬場状態がありません。");
 				// 発走時刻(「15:40発走」)
 				var start = Regex.Match(racedata01.InnerHtml, @"(?<x>\d{1,2}:\d{2})発走").Groups["x"].Value;
 
@@ -337,12 +339,7 @@ namespace Netkeiba
 					dic["距離"] = kyori;
 					dic["天候"] = tenki;
 					dic["馬場"] = baba;
-					dic["馬場状態"] = cond switch
-					{
-						"不" => "不良",
-						"稍" => "稍重",
-						_ => cond
-					};
+					dic["馬場状態"] = cond;
 
 					dic["着順"] = "0";
 
@@ -704,6 +701,21 @@ namespace Netkeiba
 				.Where(x => x.id != string.Empty && TimeSpan.TryParseExact(x.time, @"hh\:mm", null, out _))
 				.Select(x => (x.id, date.Date + TimeSpan.ParseExact(x.time, @"hh\:mm", null)))
 				.ToArray();
+		}
+
+		/// <summary>出馬表の馬場状態を、結果ページと同じ表記（良・稍重・重・不良）で返す。発表前などで要素が無ければ空文字</summary>
+		public static string ParseTrackCondition(IParentNode doc)
+		{
+			// 芝は Item03、ダートは Item04 に入る
+			var text = doc.QuerySelector(".RaceData01 .Item03, .RaceData01 .Item04")?.TextContent ?? string.Empty;
+			// 前は「/ 馬場:稍」の表記だったので、戻っても読めるようにする
+			var cond = text.Replace("/", "").Replace("馬場:", "").Trim();
+			return cond switch
+			{
+				"不" => "不良",
+				"稍" => "稍重",
+				_ => cond
+			};
 		}
 
 		public static async Task<IEnumerable<string>> GetKaisaiDate(int year, int month)

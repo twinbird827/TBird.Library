@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Netkeiba.Models;
@@ -31,11 +32,40 @@ namespace Netkeiba.Core.Tests
 			Assert.That(second.Select(x => x.FastEloExcess), Is.EqualTo(new[] { -1f, 0.5f, 0.5f }).Within(1e-5f));
 		}
 
-		private static RaceDetail[] Race(string[] horses, int[] finishes)
+		// 3 年の範囲は対象レースの日から数え、後から別の走が足されたかに依らない。
+		[Test]
+		public void GetHorsesExcludesRunsOlderThanThreeYears()
+		{
+			var old = Race(new[] { "PDS-OLD" }, new[] { 1 }, "2023/10/12")[0];
+			var edge = Race(new[] { "PDS-EDGE" }, new[] { 1 }, "2023/10/13")[0];
+			PreviousDataSets.AddHistory(old);
+			PreviousDataSets.AddHistory(edge);
+
+			Assert.That(PreviousDataSets.GetHorses(Race(new[] { "PDS-OLD" }, new[] { 1 })[0]), Is.Empty);
+			Assert.That(PreviousDataSets.GetHorses(Race(new[] { "PDS-EDGE" }, new[] { 1 })[0]), Is.EqualTo(new[] { edge }));
+		}
+
+		[Test]
+		public void AdvanceEloLeavesRacesWithinGapDays()
+		{
+			var used = Race(new[] { "PDS-D", "PDS-E" }, new[] { 1, 2 }, "2026/10/09");
+			var unused = Race(new[] { "PDS-F", "PDS-G" }, new[] { 1, 2 }, "2026/10/10");
+			var initial = PreviousDataSets.GetHorseElo(used[0]);
+			// 追切の無いレースは出走馬が空になる
+			var races = new Queue<RaceDetail[]>(new[] { new RaceDetail[0], used, unused });
+
+			PreviousDataSets.AdvanceElo(races, new DateTime(2026, 10, 13));
+
+			Assert.That(PreviousDataSets.GetHorseElo(used[0]), Is.GreaterThan(initial));
+			Assert.That(PreviousDataSets.GetHorseElo(unused[0]), Is.EqualTo(initial));
+			Assert.That(races, Is.EqualTo(new[] { unused }));
+		}
+
+		private static RaceDetail[] Race(string[] horses, int[] finishes, string date = "2026/10/13")
 		{
 			var race = new Race(new Dictionary<string, object>
 			{
-				["開催日"] = "2026/10/13",
+				["開催日"] = date,
 				["ﾗﾝｸ1"] = "G1古",
 				["馬場"] = "芝",
 				["距離"] = "2000",

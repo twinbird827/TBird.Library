@@ -63,7 +63,7 @@ namespace Netkeiba.Models
 				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
 				return (new LightGbmModel(model.Model), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
 			});
-			await PreviousDataSets.Initialize(conn, date.AddDays(-3));
+			await PreviousDataSets.Initialize(conn, date.AddDays(-ValueHistory.DefaultGapDays));
 			_current = current;
 		}
 
