@@ -114,6 +114,35 @@ namespace Netkeiba.Core.Tests
 			}
 		}
 
+		[TestCase("626400000", "", 626400000)]
+		[TestCase("0", "50000000", 35000000)]
+		[TestCase("0", "", 15000000)]
+		public async Task GetUmaValuationPrefersOwnPrice(string seri, string offering, double expected)
+		{
+			using (var conn = CreateDatabase("uma-valuation"))
+			{
+				await conn.CreateOrig();
+
+				foreach (var (uma, price) in new[] { ("h1", "10000000"), ("h2", "20000000") })
+				{
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_uma (馬ID, 生年月日, 父ID, 母父ID, セリ取引価格, 募集情報) VALUES ('{uma}', '2015/03/01', 'f', 'mf', '{price}', '')");
+				}
+
+				var valuation = await conn.GetUmaValuation(new Dictionary<string, string>
+				{
+					["生年月日"] = "2017/03/01",
+					["父ID"] = "f",
+					["母父ID"] = "mf",
+					["馬主ID"] = "",
+					["生産者ID"] = "",
+					["セリ取引価格"] = seri,
+					["募集情報"] = offering,
+				});
+
+				Assert.That(double.Parse(valuation), Is.EqualTo(expected).Within(1));
+			}
+		}
+
 		private static SQLiteControl CreateDatabase(string name)
 		{
 			var work = Path.Combine(TestContext.CurrentContext.WorkDirectory, name);
