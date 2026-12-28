@@ -156,6 +156,16 @@ namespace Netkeiba.Models
 			}
 		}
 
+		/// <summary>date のレースの過去走として使える開催分だけを、races（開催日順）の先頭から取り出して Elo に反映する</summary>
+		public static void AdvanceElo(Queue<RaceDetail[]> races, DateTime date)
+		{
+			var limit = date.AddDays(-ValueHistory.DefaultGapDays);
+			while (0 < races.Count && races.Peek().All(x => x.Race.RaceDate < limit))
+			{
+				UpdateElo(races.Dequeue());
+			}
+		}
+
 		public static void AddHistory(RaceDetail x)
 		{
 			foreach (var key in _PDS.GetKeyArray(x))
@@ -167,7 +177,7 @@ namespace Netkeiba.Models
 					dic.Add(key.Value, list);
 				}
 				list.Add(x);
-				var cutoff = x.Race.RaceDate.AddYears(-3);
+				var cutoff = x.Race.RaceDate.AddYears(-HistoryYears);
 				while (list.Count > 0 && list[0].Race.RaceDate < cutoff)
 				{
 					list.RemoveAt(0);
@@ -250,6 +260,9 @@ namespace Netkeiba.Models
 		private Dictionary<string, float> _FastJockeyElo = new();
 		private Dictionary<string, float> _FastTrainerElo = new();
 
+		// 過去走に使う、対象レースの日からの年数
+		private const int HistoryYears = 3;
+
 		private const float EloInitial = 1500f;
 		private const float EloK = 16f;
 		private const float EloFastK = 64f;
@@ -258,7 +271,7 @@ namespace Netkeiba.Models
 
 		private List<RaceDetail> GetMaster(RaceDetail x, KeyValuePair<int, string> kvp, Func<RaceDetail, bool> func) => _master[kvp.Key]
 			.Get(kvp.Value, new List<RaceDetail>())
-			.Where(y => y.Race.RaceDate < x.Race.RaceDate.AddDays(-3) && func(y)).Reverse().Take(100).ToList();
+			.Where(y => x.Race.RaceDate.AddYears(-HistoryYears) <= y.Race.RaceDate && y.Race.RaceDate < x.Race.RaceDate.AddDays(-ValueHistory.DefaultGapDays) && func(y)).Reverse().Take(100).ToList();
 
 		private string GetTrackConditionDistance(Race x) => $"T{x.Track}-C{x.TrackCondition}-D{x.Distance}";
 
