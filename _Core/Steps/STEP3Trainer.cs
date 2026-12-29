@@ -63,16 +63,17 @@ namespace Netkeiba
 		/// <summary>全頭に発走前の単勝がある 5 頭以上のレースから、学習に使う行を作る</summary>
 		public static TrainingData CreateData(ValueHistory history, ValueRace[] races, Dictionary<(string RaceId, int Umaban), double> odds)
 		{
-			var rows = new List<(ValueRun Run, double Market)>();
+			var rows = new List<ValueRun>();
 			foreach (var race in races.Where(x => Start <= x.Date && MinHorses <= x.Targets.Length).OrderBy(x => x.Date).ThenBy(x => x.RaceId, StringComparer.Ordinal))
 			{
 				var values = race.Targets.Select(x => odds.GetValueOrDefault((race.RaceId, x.Umaban))).ToArray();
 				if (values.Any(x => x <= 0)) continue;
-				rows.AddRange(race.Targets.Zip(ValueHistory.GetMarket(values)));
+				race.Targets.Zip(ValueHistory.GetMarket(values)).ForEach(x => x.First.Market = x.Second);
+				rows.AddRange(race.Targets);
 			}
 
-			var runs = rows.Select(x => x.Run).ToArray();
-			return new(runs, history.CreateMatrix(runs), runs.Select(x => x.Finish == 1 ? 1f : 0f).ToArray(), rows.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray());
+			var runs = rows.ToArray();
+			return new(runs, history.CreateMatrix(runs), runs.Select(x => x.Finish == 1 ? 1f : 0f).ToArray(), runs.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray());
 		}
 
 		/// <summary>[0, validStart) で学習し [validStart, end) の損失で反復数を決め、[0, end) で学習し直す</summary>
