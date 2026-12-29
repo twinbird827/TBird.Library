@@ -248,12 +248,13 @@ SELECT ﾚｰｽID FROM t_orig_h WHERE ﾚｰｽID NOT IN (SELECT ﾚｰｽID FR
 			}
 		}
 
-		private static async Task<string> GetUmaValuation(this SQLiteControl conn, Dictionary<string, string> dic)
+		public static async Task<string> GetUmaValuation(this SQLiteControl conn, Dictionary<string, string> dic)
 		{
 			var sql = $@"
 WITH vv_uma AS (SELECT * FROM (SELECT 生年月日, MAX(セリ取引価格 * 1, 募集情報 * 0.7) 購入額, 馬主ID, 父ID, 母父ID, 生産者ID FROM t_uma) WHERE 購入額 > 0),
 vvv_uma AS (SELECT * FROM vv_uma WHERE 生年月日 < ?)
 SELECT COALESCE(
+	NULLIF(MAX(? * 1, ? * 0.7), 0),
 	(SELECT AVG(購入額) FROM vvv_uma WHERE 父ID = ? AND 母父ID = ?),
 	(SELECT AVG(購入額) FROM vvv_uma WHERE 父ID = ?),
 	(SELECT AVG(購入額) FROM vvv_uma WHERE 母父ID = ?),
@@ -266,6 +267,8 @@ SELECT COALESCE(
 			var parameters = new[]
 			{
 				SQLiteUtil.CreateParameter(DbType.String, dic["生年月日"]),
+				SQLiteUtil.CreateParameter(DbType.String, dic["セリ取引価格"]),
+				SQLiteUtil.CreateParameter(DbType.String, dic["募集情報"]),
 				SQLiteUtil.CreateParameter(DbType.String, dic["父ID"]),
 				SQLiteUtil.CreateParameter(DbType.String, dic["母父ID"]),
 				SQLiteUtil.CreateParameter(DbType.String, dic["父ID"]),
