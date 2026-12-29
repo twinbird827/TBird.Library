@@ -74,6 +74,10 @@ namespace Netkeiba.Models
 		/// <summary>OptimizedHorseFeatures の学習列。t_model に行が無い馬は null</summary>
 		public float[]? Features { get; set; }
 
+		/// <summary>今回の市場の勝率（ValueHistory.GetMarket）</summary>
+		/// <remarks>発走前オッズから作る。学習では Odds が確定オッズなので、Odds から作ると先読みになる</remarks>
+		internal double Market { get; set; } = double.NaN;
+
 		// ValueHistory が計算した途中の値
 		internal float[] Added { get; set; } = [];
 		internal double[] Conditions { get; set; } = [];

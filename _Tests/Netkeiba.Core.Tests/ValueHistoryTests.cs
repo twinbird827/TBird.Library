@@ -56,7 +56,7 @@ namespace Netkeiba.Core.Tests
 		public void MissingOwnerIsFilledFromLastRunThenUma()
 		{
 			var history = new ValueHistory(CreateRaces(), 0);
-			var race = CreateRace("r4", "2020/06/20", "", "h1", "new", "n3", "n4", "n5");
+			var race = CreateRace("r4", "2020/06/20", "", _ => 5, "h1", "new", "n3", "n4", "n5");
 
 			var rows = history.GetFeatures(race);
 
@@ -78,12 +78,54 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void PredictionUsesSameValuesAsTraining()
 		{
-			var races = CreateRaces();
-			var trained = new ValueHistory(races, 0).CreateMatrix(races[3].Targets);
+			// 学習側の対象レースの単勝は確定オッズなので、発走前オッズと違う値にする
+			ValueRace Target(Func<int, double> odds) => CreateRace("r3", "2020/06/12", "O-", odds, "h1", "n2", "n3", "n4", "n5");
+			ValueRace[] races = [.. CreateRaces().Take(3), Target(i => 10 - i)];
+			var trained = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, Enumerable.Range(0, 5).ToDictionary(i => ("r3", i + 1), i => 2.0 + i)).Matrix;
 
-			var predicted = new ValueHistory(CreateRaces().Take(3), 0).GetFeatures(CreateRaces()[3]);
+			var predicted = new ValueHistory(CreateRaces().Take(3), 0).GetFeatures(Target(i => 2 + i));
 
 			Assert.That(predicted.SelectMany(x => x), Is.EqualTo(trained));
+			Assert.That(predicted.Select(x => x[Array.IndexOf(ValueHistory.Columns, "急変_前走")]), Has.Some.Not.NaN);
+		}
+
+		[Test]
+		public void PopularityChangesMatchHandCalculation()
+		{
+			Assert.That(ValueHistory.Columns[^4..], Is.EqualTo(new[] { "急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位" }));
+
+			double Odds(int day, int i) => day == 5 && i == 4 ? double.NaN : day + 1.2 + i * 1.5;
+			var races = Enumerable.Range(1, 7)
+				.Select(d => CreateRace($"a{d}", $"2020/06/0{d}", "O-", i => Odds(d, i), "h1", d is 3 or 5 ? "h2" : $"x{d}", $"y{d}", $"z{d}", $"w{d}"))
+				.Append(Race("t", "2020/06/20", "h1", "h2", "new", "n4", "n5"))
+				.ToArray();
+			double[] odds = [2, 4, 8, 16, 32];
+			double Past(int day, int i) => GetPopularity(1.0101548, Enumerable.Range(0, 5).Select(x => Odds(day, x)).ToArray(), i);
+			var (h1, h2) = (GetPopularity(1.0544380, odds, 0), GetPopularity(1.0544380, odds, 1));
+
+			var h1Last5 = h1 - (Past(3, 0) + Past(4, 0) + Past(6, 0) + Past(7, 0)) / 4;
+			var h2Last5 = h2 - Past(3, 1);
+			Assert.That(h1Last5, Is.GreaterThan(h2Last5));
+			Assert.That(GetChanges(races, 0, odds, "h1"), Is.EqualTo(new[] { h1 - Past(7, 0), h1Last5, 1, 1 }).Within(1e-6));
+			Assert.That(GetChanges(races, 0, odds, "h2"), Is.EqualTo(new[] { double.NaN, h2Last5, double.NaN, 0.5 }).Within(1e-6));
+			Assert.That(GetChanges(races, 0, odds, "new"), Is.All.NaN);
+		}
+
+		// 6/17 の走は、対象の 3 日前なので入らない
+		[Test]
+		public void PopularityChangesIgnoreRunsInsideGap()
+		{
+			ValueRace[] races =
+			[
+				CreateRace("a1", "2020/06/16", "O-", i => 3 + i, "h1", "x2", "x3", "x4", "x5"),
+				CreateRace("a2", "2020/06/17", "O-", i => 9 - i, "h1", "y2", "y3", "y4", "y5"),
+				Race("t", "2020/06/20", "h1", "n2", "n3", "n4", "n5"),
+			];
+			double[] odds = [2, 4, 8, 16, 32];
+
+			var expected = GetPopularity(1.0544380, odds, 0) - GetPopularity(1.0101548, [3, 4, 5, 6, 7], 0);
+
+			Assert.That(GetChanges(races, 3, odds, "h1"), Is.EqualTo(new[] { expected, expected, 1, 1 }).Within(1e-6));
 		}
 
 		[Test]
@@ -162,11 +204,23 @@ namespace Netkeiba.Core.Tests
 			return new ValueHistory(races, gap).CreateMatrix([run])[Array.IndexOf(ValueHistory.Columns, column)];
 		}
 
-		private static ValueRace Race(string raceid, string date, params string[] horses) => CreateRace(raceid, date, "O-", horses);
+		/// <summary>最後のレースを、発走前オッズ odds（馬番順）で学習データにしたときの急変の 4 列</summary>
+		private static double[] GetChanges(ValueRace[] races, int gap, double[] odds, string horse)
+		{
+			var data = STEP3Trainer.CreateData(new ValueHistory(races, gap), races, odds.Select((x, i) => (x, i)).ToDictionary(x => (races[^1].RaceId, x.i + 1), x => x.x));
+			var end = (Array.FindIndex(data.Rows, x => x.Horse == horse) + 1) * ValueHistory.Columns.Length;
+			return data.Matrix[(end - 4)..end].Select(x => (double)x).ToArray();
+		}
+
+		/// <summary>log(勝率) − レース内の平均。勝率の合計を 1 にする割り算は、平均を引くと消える</summary>
+		private static double GetPopularity(double power, double[] odds, int i) => -power * (Math.Log(odds[i]) - odds.Average(Math.Log));
+
+		private static ValueRace Race(string raceid, string date, params string[] horses) => CreateRace(raceid, date, "O-", _ => 5, horses);
 
 		/// <param name="owner">馬主 ID の接頭辞。空なら馬主なし（出馬表）</param>
+		/// <param name="odds">horses の位置ごとの単勝</param>
 		/// <param name="horses">着順に並べた馬 ID</param>
-		private static ValueRace CreateRace(string raceid, string date, string owner, params string[] horses) => new(raceid, DateTime.Parse(date), "東京", true, "良", 1600, horses.Length, false,
+		private static ValueRace CreateRace(string raceid, string date, string owner, Func<int, double> odds, params string[] horses) => new(raceid, DateTime.Parse(date), "東京", true, "良", 1600, horses.Length, false,
 			horses.Select((x, i) => new ValueRun
 			{
 				Horse = x,
@@ -176,7 +230,7 @@ namespace Netkeiba.Core.Tests
 				UmaOwner = "U-" + x,
 				Umaban = i + 1,
 				Finish = i + 1,
-				Odds = 5,
+				Odds = odds(i),
 				Time = 95 + i,
 				Agari = 34 + i,
 				FirstCorner = i + 1,

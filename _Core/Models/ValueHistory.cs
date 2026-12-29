@@ -8,7 +8,7 @@ using TBird.Core;
 namespace Netkeiba.Models
 {
 	/// <summary>割安度モデルの特徴量を、過去の走を開催日順に流しながら作る。学習と予想の両方がここを通る</summary>
-	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
+	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）、docs/research/netkeiba-value-hype.md（急変）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
 	public class ValueHistory
 	{
 		/// <summary>予想時の DB が持つのは金曜の weekly までの結果なので、学習でも直前の走を同じだけ見ない</summary>
@@ -116,6 +116,7 @@ namespace Netkeiba.Models
 			.. Kinds.SelectMany(k => HorseAggregates.SelectMany(a => new[] { $"差_馬_{k}_{a}", $"差_馬_{k}_{a}_順位" })),
 			.. Entities.SelectMany(e => Kinds.Take(EntityKinds).Select(k => $"差_{e.Name}_{k}")),
 			.. ConditionNames.Select(c => $"差_条件_{c}"),
+			"急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位",
 		];
 
 		private static readonly int[] ConditionIndexes = ConditionNames.Select(x => Array.IndexOf(Columns, x)).ToArray();
@@ -209,6 +210,8 @@ namespace Netkeiba.Models
 			}
 			SetAdded(race);
 			race.Targets.ForEach(SetBins);
+			// 出馬表の Odds は確定オッズでなく今回のオッズ
+			race.Targets.Zip(GetMarket(race.Targets.Select(x => x.Odds))).ForEach(x => x.First.Market = x.Second);
 			return GetValues(race);
 		}
 
@@ -220,6 +223,14 @@ namespace Netkeiba.Models
 			var inverses = odds.Select(x => Math.Pow(1 / x, power)).ToArray();
 			var sum = inverses.Sum();
 			return inverses.Select(x => x / sum).ToArray();
+		}
+
+		/// <summary>1 レースの市場の勝率から、売れ方（log(勝率) − レース内の平均）を出す。1 頭でも欠損なら全頭欠損</summary>
+		private static double[] GetPopularity(IEnumerable<double> market)
+		{
+			var logs = market.Select(x => Math.Log(x)).ToArray();
+			var mean = ArrayStatistics.Mean(logs);
+			return logs.Select(x => x - mean).ToArray();
 		}
 
 		private bool IsPast(ValueRace race, DateTime date) => race.Date < date.AddDays(-_gapDays);
@@ -447,9 +458,10 @@ namespace Netkeiba.Models
 		{
 			for (; _nextResidual < _races.Length && IsPast(_races[_nextResidual], date); _nextResidual++)
 			{
-				foreach (var run in _races[_nextResidual].Targets)
+				var targets = _races[_nextResidual].Targets;
+				foreach (var (run, popularity) in targets.Zip(GetPopularity(targets.Select(x => x.Expected))))
 				{
-					GetOrAdd(_horseResiduals, run.Horse).Add(run);
+					GetOrAdd(_horseResiduals, run.Horse).Add(run, popularity);
 
 					var has = !double.IsNaN(run.Expected);
 					var win = has && run.Finish == 1 ? 1 : 0;
@@ -482,11 +494,17 @@ namespace Netkeiba.Models
 		/// <summary>race.Targets の全列の値</summary>
 		private float[][] GetValues(ValueRace race)
 		{
-			var horses = race.Targets.Select(x => (_horseResiduals.GetValueOrDefault(x.Horse) ?? new HorseResiduals()).GetValues(x)).ToArray();
-			var ranks = Enumerable.Range(0, horses.FirstOrDefault()?.Length ?? 0)
-				.Select(c => horses.Select(x => x[c]).ToArray())
+			// 列ごとの、race.Targets の順の順位
+			static double[][] GetRanks(double[][] rows) => Enumerable.Range(0, rows.FirstOrDefault()?.Length ?? 0)
+				.Select(c => rows.Select(x => x[c]).ToArray())
 				.Select(column => column.Select(x => GetPercentile(x, column)).ToArray())
 				.ToArray();
+
+			var pasts = race.Targets.Select(x => _horseResiduals.GetValueOrDefault(x.Horse) ?? new HorseResiduals()).ToArray();
+			var horses = race.Targets.Select((x, i) => pasts[i].GetValues(x)).ToArray();
+			var ranks = GetRanks(horses);
+			var changes = GetPopularity(race.Targets.Select(x => x.Market)).Select((x, i) => pasts[i].GetChanges(x)).ToArray();
+			var changeRanks = GetRanks(changes);
 
 			return race.Targets.Select((run, i) =>
 			{
@@ -510,6 +528,8 @@ namespace Netkeiba.Models
 					var sums = _conditions[c].GetValueOrDefault(run.Conditions[c]);
 					values.Add((float)Math.Log((sums.Win + 20) / (sums.Expected + 20)));
 				}
+				values.AddRange(changes[i].Select(x => (float)x));
+				values.AddRange(changeRanks.Select(x => (float)x[i]));
 				return values.ToArray();
 			}).ToArray();
 		}
@@ -591,17 +611,26 @@ namespace Netkeiba.Models
 			}
 		}
 
-		/// <summary>1 頭の過去の走の期待との差</summary>
+		/// <summary>1 頭の過去の走の期待との差と売れ方</summary>
 		private class HorseResiduals
 		{
 			private readonly List<double[]> _runs = [];
 			private readonly List<Keys> _keys = [];
+			private readonly List<double> _popularities = [];
 
-			public void Add(ValueRun run)
+			public void Add(ValueRun run, double popularity)
 			{
 				_runs.Add(run.Residuals);
 				_keys.Add(run.Keys);
+				_popularities.Add(popularity);
 			}
+
+			/// <summary>今回の売れ方と、前走・近 5 走の平均との差</summary>
+			public double[] GetChanges(double popularity) =>
+			[
+				popularity - _popularities.LastOrDefault(double.NaN),
+				popularity - Mean(_popularities.Skip(_popularities.Count - 5)),
+			];
 
 			/// <summary>種類 × 集計の順の値</summary>
 			public double[] GetValues(ValueRun run)
