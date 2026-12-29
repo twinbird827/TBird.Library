@@ -94,7 +94,6 @@ namespace Netkeiba.Core.Tests
 		{
 			Assert.That(ValueHistory.Columns[^4..], Is.EqualTo(new[] { "急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位" }));
 
-			// h1 は 7 走。h2 は 3 走目と、単勝の欠けた 5 走目だけ
 			double Odds(int day, int i) => day == 5 && i == 4 ? double.NaN : day + 1.2 + i * 1.5;
 			var races = Enumerable.Range(1, 7)
 				.Select(d => CreateRace($"a{d}", $"2020/06/0{d}", "O-", i => Odds(d, i), "h1", d is 3 or 5 ? "h2" : $"x{d}", $"y{d}", $"z{d}", $"w{d}"))
