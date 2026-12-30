@@ -29,6 +29,8 @@ namespace Netkeiba
 		{
 			if (!IsChecked) return;
 
+			using var step4 = MainViewModel.BeginStep4();
+
 			var predictions = await RacePrediction.PredictShutsubaAsync(Value);
 			if (!predictions.Any()) return;
 

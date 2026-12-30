@@ -35,12 +35,14 @@ namespace Netkeiba
 
 			S4Dates.AddOnPropertyChanged(this, async (sender, e) =>
 			{
-				if (string.IsNullOrWhiteSpace(S4Dates.SelectedItem.Value)) return;
+				if (string.IsNullOrWhiteSpace(S4Dates.SelectedItem?.Value)) return;
 
 				var selection = ++_s4Selection;
 
 				try
 				{
+					using var step4 = BeginStep4();
+
 					var basyos = new Dictionary<string, string>()
 					{
 						{ "01", "札幌" },
@@ -103,6 +105,58 @@ namespace Netkeiba
 
 		// 日付の選択の通し番号。日付の比較では、同じ日付を選び直した古い処理を見分けられない
 		private int _s4Selection;
+
+		// STEP4 の実行中の件数。STEP2 の実行中は -1
+		private int _running;
+
+		private readonly object _runningLock = new();
+
+		public bool CanBeginStep2 => _running == 0;
+
+		public bool CanBeginStep4 => 0 <= _running;
+
+		/// <summary>STEP2 を始め、破棄すると終わる</summary>
+		public IDisposable BeginStep2()
+		{
+			var step2 = Begin(() => CanBeginStep2, -1, "STEP2 か STEP4 の実行中なので、STEP2 を始められません。");
+
+			// 残したボタンで予想すると STEP2 の集計を使う。選択も空にしないと、同じ日付を選び直しても通知されない
+			WpfUtil.ExecuteOnUI(() =>
+			{
+				S4RoundItemSources.Clear();
+				S4Dates.SelectedItem = null;
+			});
+			return step2;
+		}
+
+		/// <summary>STEP4 の用意か予想を始め、破棄すると終わる</summary>
+		public static IDisposable BeginStep4() => _this!.Begin(() => _this.CanBeginStep4, 1, "STEP2 の実行中なので、STEP4 を始められません。");
+
+		// 画面の Disable が効く前に続けて押せるので、判定と変更を 1 つの lock で行う。通知は UI スレッドを待つことがあるので lock の外で行う
+		private IDisposable Begin(Func<bool> canBegin, int count, string error)
+		{
+			lock (_runningLock)
+			{
+				if (!canBegin()) throw new InvalidOperationException(error);
+				_running += count;
+			}
+			NotifyRunning();
+
+			return new Disposer<int>(count, x =>
+			{
+				lock (_runningLock)
+				{
+					_running -= x;
+				}
+				NotifyRunning();
+			});
+		}
+
+		private void NotifyRunning()
+		{
+			OnPropertyChanged(nameof(CanBeginStep2));
+			OnPropertyChanged(nameof(CanBeginStep4));
+		}
 
 		public static void AddLog(string message)
 		{

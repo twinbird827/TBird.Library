@@ -10,6 +10,7 @@
 - `STEP2Command` - データ前処理
 - `STEP3Command` - 割安度モデル（市場の勝率を出発点に固定し、市場の間違いだけを学ぶ LightGBM）と、発走 10 分前から確定までのオッズの変化を当てる回帰の学習
 - `STEP4*` - 予測結果の表示・分析。単勝オッズを出発点に使うので、発売前のレースは予想できない
+- STEP2 と STEP4 は同じ過去走の集計（`PreviousDataSets`）を使うので、画面で排他にしている（`MainViewModel.BeginStep2` / `BeginStep4`）。STEP2 を始めると STEP4 の日付の選択とレースのボタンが消え、日付の選び直しが要る
 - 結果の「割安度」は、モデルの勝率 ÷ 予想した確定の市場の勝率。締切までに売れてオッズが下がる分を先に割り引いた値
 - 結果の「割安買い」は、割安度 1 位の馬が線（`AppSetting.ValueLine`）以上のときだけその馬を買う判定で、届かなければ見送り、障害レースは対象外。判定は `_Core/Models/RacePrediction.cs` にあり、Discord の画像と共通
 - 結果の行のグレーは、圏外率が `AppSetting.OutRateLine` を超えるか、割安度が `AppSetting.OverpricedLine` を下回る馬（障害レースは付けない）。順位の色はグレーの馬を除いた順位で付く。判定は `_Core/Models/RacePrediction.cs` にあり、Discord の画像と共通
