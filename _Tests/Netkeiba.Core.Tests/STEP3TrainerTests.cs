@@ -17,7 +17,7 @@ namespace Netkeiba.Core.Tests
 			var signals = Enumerable.Range(0, count).Select(_ => random.NextDouble() * 4 - 2).ToArray();
 			// feature_fraction で選ばれる列が seed で変わるので、全部の列に「効く値 + 列ごとの雑音」を置く
 			var matrix = Enumerable.Range(0, count * columns).Select(i => (float)(signals[i / columns] + random.NextDouble())).ToArray();
-			// 10 頭ずつのレースで、効く値 + ガンベル乱数が最大の馬を勝ち馬にする
+			// ガンベル乱数を足して最大の馬を選ぶと、勝率が効く値の softmax になる
 			var labels = signals.Select(x => x - Math.Log(-Math.Log(random.NextDouble())))
 				.Chunk(10).SelectMany(x => x.Select(v => v == x.Max() ? 1f : 0f)).ToArray();
 			var data = new STEP3Trainer.TrainingData([], matrix, labels,

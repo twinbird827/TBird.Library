@@ -33,8 +33,8 @@ namespace Netkeiba
 			public ReadOnlySpan<int> Races { get; } = races;
 		}
 
-		/// <summary>学習する。検証の行を渡すと、100 回続けて改善しなければ止めて最良の反復数のモデルを返す</summary>
-		/// <remarks>レースの番号を渡すと、目的変数の合計がレースごとに 1 の行を、レースの中でどの馬が勝つか（softmax）で学習する。parameters は objective=custom にする（ほかの目的関数では LightGBM が自作の勾配を受け付けない）。検証の行にはレースの番号が要る</remarks>
+		/// <summary>学習する。レースの番号を渡すと、レースの中でどの馬が勝つか（softmax）で学習し、検証の行を渡すと、100 回続けて改善しなければ止めて最良の反復数のモデルを返す</summary>
+		/// <remarks>レースの番号を渡すときは、目的変数の合計をレースごとに 1 にし、parameters は objective=custom にする（ほかの目的関数では LightGBM が自作の勾配を受け付けない）。検証の行にはレースの番号が要る</remarks>
 		/// <param name="iterations">反復数（検証の行を渡したときは上限）</param>
 		public static (LightGbmModel Model, int Iterations) Train(string parameters, int iterations, Rows train, Rows valid = default)
 		{
