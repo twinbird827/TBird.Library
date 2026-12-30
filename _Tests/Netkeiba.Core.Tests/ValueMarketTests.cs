@@ -95,7 +95,7 @@ namespace Netkeiba.Core.Tests
 
 			var market = ValueHistory.GetMarket(Win);
 			var expected = final.Select((x, i) => Math.Log(1 / x / final.Sum(y => 1 / y) / market[i])).Average();
-			Assert.That(model.Predict(ValueMarket.CreateDriftMatrix(data.Matrix, data.Offsets, [0]), ValueHistory.Columns.Length + 1), Is.EqualTo(new[] { expected }).Within(1e-5));
+			Assert.That(model.Predict(ValueMarket.CreateDriftMatrix(data.Matrix, data.Rows.Select(x => market[x.Umaban - 1]).ToArray(), [0]), ValueHistory.Columns.Length + 1), Is.EqualTo(new[] { expected }).Within(1e-5));
 		}
 
 		private static double Low(int umaban) => 1.1 + umaban * umaban * 0.3;

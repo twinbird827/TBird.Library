@@ -46,13 +46,39 @@ namespace Netkeiba.Core.Tests
 		public void ValidationStopsAtBestIteration()
 		{
 			var half = 1000;
-			var (model, iterations) = LightGbmModel.Train(Parameters, 1000,
-				new(_data.AsSpan(0, half * Columns), _labels.AsSpan(0, half), _offsets.AsSpan(0, half)),
-				new(_data.AsSpan(half * Columns), _labels.AsSpan(half), _offsets.AsSpan(half)));
+			var random = new Random(2);
+			// 10 頭ずつのレースで、出発点 + 1 列目 + ガンベル乱数が最大の馬を勝ち馬にすると、勝率が softmax になる
+			var races = Enumerable.Range(0, _offsets.Length).Select(i => i / 10).ToArray();
+			var labels = _offsets.Select((z, i) => z + _data[i * Columns] - Math.Log(-Math.Log(random.NextDouble())))
+				.Chunk(10).SelectMany(x => x.Select(v => v == x.Max() ? 1f : 0f)).ToArray();
+
+			var (model, iterations) = LightGbmModel.Train(Parameters.Replace("binary", "custom"), 1000,
+				new(_data.AsSpan(0, half * Columns), labels.AsSpan(0, half), _offsets.AsSpan(0, half), races.AsSpan(0, half)),
+				new(_data.AsSpan(half * Columns), labels.AsSpan(half), _offsets.AsSpan(half), races.AsSpan(half)));
 			using (model)
 			{
 				Assert.That(iterations, Is.InRange(1, 900));
+				var trained = model.Predict(_data.AsSpan(half * Columns), Columns).Select((x, i) => _offsets[half + i] + x).ToArray();
+				Assert.That(LightGbmModel.GetLoss(trained, labels.AsSpan(half), races.AsSpan(half)),
+					Is.LessThan(LightGbmModel.GetLoss(_offsets.AsSpan(half), labels.AsSpan(half), races.AsSpan(half)) - 0.05));
 			}
+		}
+
+		// 2 レース目は 2 頭の同着
+		[Test]
+		public void GradientsMatchNumericalDerivatives()
+		{
+			double[] scores = [0.5, -1, 0.2, 1.5, 0, -0.7, 0.3];
+			float[] labels = [0, 1, 0, 0.5f, 0, 0.5f, 0];
+			int[] races = [3, 3, 3, 8, 8, 8, 8];
+			const double step = 1e-3;
+			double Loss(int row, double shift) => 2 * LightGbmModel.GetLoss(scores.Select((x, i) => i == row ? x + shift : x).ToArray(), labels, races);
+
+			var (gradients, hessians) = LightGbmModel.GetGradients(scores, labels, races);
+
+			var rows = Enumerable.Range(0, scores.Length).ToArray();
+			Assert.That(gradients, Is.EqualTo(rows.Select(i => (Loss(i, step) - Loss(i, -step)) / (2 * step))).Within(1e-5));
+			Assert.That(hessians, Is.EqualTo(rows.Select(i => (Loss(i, step) - 2 * Loss(i, 0) + Loss(i, -step)) / (step * step))).Within(1e-5));
 		}
 
 		[Test]

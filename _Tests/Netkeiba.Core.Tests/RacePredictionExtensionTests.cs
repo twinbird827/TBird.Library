@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Netkeiba.Models;
@@ -38,6 +39,19 @@ namespace Netkeiba.Core.Tests
 		public void AverageScoresAveragesEachRow()
 		{
 			Assert.That(RacePredictionExtension.AverageScores([[1, 10], [2, 20], [6, -60]]), Is.EqualTo(new[] { 3d, -10d }).Within(1e-12));
+		}
+
+		[Test]
+		public void SoftmaxReturnsRatesPerRace()
+		{
+			double[] rates = [0.5, 0.3, 0.2, 0.9, 0.1];
+			int[] races = [4, 4, 4, 7, 7];
+
+			Assert.That(RacePredictionExtension.Softmax(rates.Select(x => Math.Log(x)).ToArray(), races), Is.EqualTo(rates).Within(1e-12));
+
+			var large = RacePredictionExtension.Softmax([1000, 1001, -1000, 5000, 5000], races);
+			Assert.That(large, Is.All.InRange(0d, 1d));
+			Assert.That(new[] { large.Take(3).Sum(), large.Skip(3).Sum() }, Is.All.EqualTo(1d).Within(1e-12));
 		}
 
 		private static IEnumerable<int[]> Permutations(int[] items) => items.Length <= 1

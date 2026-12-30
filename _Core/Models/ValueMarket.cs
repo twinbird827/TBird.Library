@@ -73,15 +73,15 @@ namespace Netkeiba.Models
 			}).ToArray();
 		}
 
-		/// <summary>変化の回帰に渡す行列。matrix の rows 番目の行の末尾に、出発点の対数オッズを 1 列足す</summary>
-		public static float[] CreateDriftMatrix(ReadOnlySpan<float> matrix, double[] offsets, int[] rows)
+		/// <summary>変化の回帰に渡す行列。matrix の rows 番目の行の末尾に、市場の勝率の対数オッズを 1 列足す</summary>
+		public static float[] CreateDriftMatrix(ReadOnlySpan<float> matrix, double[] markets, int[] rows)
 		{
 			var columns = ValueHistory.Columns.Length;
 			var results = new float[rows.Length * (columns + 1)];
 			for (var i = 0; i < rows.Length; i++)
 			{
 				matrix.Slice(rows[i] * columns, columns).CopyTo(results.AsSpan(i * (columns + 1)));
-				results[i * (columns + 1) + columns] = (float)offsets[rows[i]];
+				results[i * (columns + 1) + columns] = (float)RacePredictionExtension.Logit(markets[rows[i]]);
 			}
 			return results;
 		}

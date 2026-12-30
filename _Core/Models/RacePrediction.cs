@@ -153,8 +153,8 @@ namespace Netkeiba.Models
 					var drifts = new double[runners.Length];
 					if (isBeforeStart)
 					{
-						var offsets = valueRace.Targets.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray();
-						drifts = ToRunners(current.Drift.Predict(ValueMarket.CreateDriftMatrix(matrix, offsets, Enumerable.Range(0, offsets.Length).ToArray()), ValueHistory.Columns.Length + 1));
+						var markets = valueRace.Targets.Select(x => x.Market).ToArray();
+						drifts = ToRunners(current.Drift.Predict(ValueMarket.CreateDriftMatrix(matrix, markets, Enumerable.Range(0, markets.Length).ToArray()), ValueHistory.Columns.Length + 1));
 					}
 					var predictions = CalculatePrediction(details, scores, drifts, AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
 
@@ -231,7 +231,7 @@ namespace Netkeiba.Models
 		}
 
 		/// <summary>割安度モデルの出力から全馬の予想を馬番順に返す。単勝の無い馬の値は欠損にする</summary>
-		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数オッズに足す値）</param>
+		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数に足す値）</param>
 		/// <param name="drifts">GetRunners(details) の順の、予想した確定までの変化 log(確定の勝率 ÷ 今回の市場の勝率)</param>
 		/// <param name="line">割安買いの線</param>
 		/// <param name="outRateLine">圏外の線</param>
@@ -240,9 +240,7 @@ namespace Netkeiba.Models
 		{
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
-			var probs = market.Select((p, i) => 1 / (1 + Math.Exp(-(RacePredictionExtension.Logit(p) + scores[i])))).ToArray();
-			var sum = probs.Sum();
-			var p1 = probs.Select(p => p / sum).ToArray();
+			var p1 = RacePredictionExtension.Softmax(market.Select((p, i) => Math.Log(p) + scores[i]).ToArray(), new int[market.Length]);
 			var closings = market.Select((m, i) => m * Math.Exp(drifts[i])).ToArray();
 			var closingSum = closings.Sum();
 			var values = p1.Select((p, i) => p / (closings[i] / closingSum)).ToArray();

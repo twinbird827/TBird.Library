@@ -48,7 +48,7 @@ namespace Netkeiba.Core.Tests
 			Assert.That(() => RacePrediction.GetRunners(Race("0", "0")), Throws.InvalidOperationException.With.Message.Contains("発売前"));
 		}
 
-		// 割安度は 2 番が約 0.86、3 番が約 1.07、4 番が約 1.22。1 番は取消
+		// 割安度は 2 番が約 0.80、3 番が約 1.08、4 番が約 1.32。1 番は取消
 		[TestCase("G1古", 1.05, new[] { 0, 0, 2, 1 }, "割安買い(1.05以上) 4番")]
 		[TestCase("G1古", 1.2, new[] { 0, 0, 0, 1 }, "割安買い(1.2以上) 4番")]
 		[TestCase("G1古", 3.0, new[] { 0, 0, 0, 0 }, "割安買い(3以上) 見送り")]
@@ -67,7 +67,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void DriftChangesValueRelativelyButNotWin()
 		{
-			RacePrediction[] Predict(params double[] drifts) => RacePrediction.CalculatePrediction(Race("2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, drifts, 1.21, 0.95, 0.82).ToArray();
+			RacePrediction[] Predict(params double[] drifts) => RacePrediction.CalculatePrediction(Race("2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, drifts, 1.25, 0.95, 0.82).ToArray();
 			var (before, after) = (Predict(0, 0, 0), Predict(0, 0, 0.4));
 
 			Assert.That(after[2].Value.Score / after[0].Value.Score, Is.EqualTo(before[2].Value.Score / before[0].Value.Score * MathF.Exp(-0.4f)).Within(1e-5f));

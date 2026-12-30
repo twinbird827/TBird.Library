@@ -36,6 +36,27 @@ namespace Netkeiba.Core.Tests
 			Assert.That(Get("r3", 0, "h1", "差_騎手_1着"), Is.EqualTo(Math.Log((1 + 20) / (0.6 + 20))).Within(1e-6));
 		}
 
+		// 対象は生産者 B・調教師 T・1600m。片方だけが同じ走（h2・h3・h6）の混ざり方で値が変わる
+		[Test]
+		public void BreederPairsCountOnlyRunsMatchingBothKeys()
+		{
+			ValueRace Create(string raceid, string date, int distance, params (string Horse, string Breeder, string Trainer)[] runs) => new(raceid, DateTime.Parse(date), "東京", true, "良", distance, runs.Length, false,
+				runs.Select((x, i) => new ValueRun { Horse = x.Horse, Breeder = x.Breeder, Trainer = x.Trainer, Umaban = i + 1, Finish = i + 1, Odds = 5, Time = 95 + i, Features = new float[OptimizedHorseFeatures.GetFeaturesNames().Length] }).ToArray());
+			var target = Create("t", "2020/06/20", 1600, ("h9", "B", "T"), ("o1", "O", "O"), ("o2", "O", "O"), ("o3", "O", "O"), ("o4", "O", "O"));
+			ValueRace[] races =
+			[
+				Create("a1", "2020/06/01", 1600, ("h1", "B", "T"), ("h2", "B", "O"), ("h3", "O", "T"), ("h4", "O", "O"), ("h5", "O", "O")),
+				Create("a2", "2020/06/10", 1200, ("h6", "B", "T"), ("h7", "O", "O"), ("h8", "O", "O"), ("x1", "O", "O"), ("x2", "O", "O")),
+				target,
+			];
+
+			var values = new ValueHistory(races, 0).CreateMatrix([target.Targets[0]]);
+
+			// 調教師は h1・h6 の 2 走 2 勝、距離は h1・h2 の 2 走 1 勝。見込みはどちらも 0.4 勝
+			Assert.That(values[Array.IndexOf(ValueHistory.Columns, "差_生産者×調教師_1着")], Is.EqualTo(Math.Log((2 + 20) / (0.4 + 20))).Within(1e-6));
+			Assert.That(values[Array.IndexOf(ValueHistory.Columns, "差_生産者×距離_1着")], Is.EqualTo(Math.Log((1 + 20) / (0.4 + 20))).Within(1e-6));
+		}
+
 		// 48 列の順位は (小さい数 + 同値数 / 2) ÷ 有効数、期待との差の順位は平均順位 ÷ 有効数
 		[Test]
 		public void TwoKindsOfRankTreatTiesDifferently()
