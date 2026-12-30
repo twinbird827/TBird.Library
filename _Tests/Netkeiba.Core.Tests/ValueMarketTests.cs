@@ -41,7 +41,6 @@ namespace Netkeiba.Core.Tests
 		public void MovesCompareNowWithEachPoint()
 		{
 			var odds = CreateOdds(8);
-			// 60 分前は 1 番と 2 番の人気が逆、20 分前は 4 番が 3 番より上、30 分前は 1 番の単勝が無い
 			odds[(60, 1)] = ToTable([4, 2, 8, 8, 16, 20, 30, 50]);
 			odds[(30, 1)] = ToTable([double.NaN, 2, 8, 8, 16, 20, 30, 50]);
 			odds[(20, 1)] = ToTable([2, 4, 9, 8, 16, 20, 30, 50]);

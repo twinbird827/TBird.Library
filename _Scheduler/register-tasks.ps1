@@ -27,6 +27,6 @@ $tasks = @(
 
 foreach ($task in $tasks) {
     $action = New-ScheduledTaskAction -Execute $exe -Argument $task.Argument -WorkingDirectory $schedulerDir
-    Register-ScheduledTask -TaskName $task.Name -Action $action -Trigger $task.Trigger -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskPath "\TBird\" -TaskName $task.Name -Action $action -Trigger $task.Trigger -Settings $settings -Force | Out-Null
     Write-Host "Registered: $($task.Name) -> $exe $($task.Argument)"
 }
