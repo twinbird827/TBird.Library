@@ -125,7 +125,7 @@
 				</StackPanel>
 			</GroupBox>
 
-			<GroupBox Header="STEP2: 学習用データ作成" Grid.Row="1">
+			<GroupBox Header="STEP2: 学習用データ作成" Grid.Row="1" IsEnabled="{Binding CanBeginStep2}">
 				<StackPanel Orientation="Vertical">
 
 					<CheckBox IsChecked="{Binding S2Overwrite.IsChecked}" Content="上書きする" />
@@ -142,7 +142,7 @@
 			</GroupBox>
 		</Grid>
 
-		<GroupBox Header="STEP4: データ予測" DockPanel.Dock="Left">
+		<GroupBox Header="STEP4: データ予測" DockPanel.Dock="Left" IsEnabled="{Binding CanBeginStep4}">
 			<Grid DockPanel.Dock="Left">
 				<Grid.ColumnDefinitions>
 					<ColumnDefinition Width="auto" />

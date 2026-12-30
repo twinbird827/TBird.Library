@@ -9,6 +9,12 @@ namespace Netkeiba
 
 		}
 
-		protected override Task ActionAsync(object dummy) => STEP2Generator.GenerateAsync(VM.S2Overwrite.IsChecked);
+		protected override async Task ActionAsync(object dummy)
+		{
+			using (VM.BeginStep2())
+			{
+				await STEP2Generator.GenerateAsync(VM.S2Overwrite.IsChecked);
+			}
+		}
 	}
 }

@@ -14,6 +14,7 @@ namespace Netkeiba.Models
 {
 	public partial class PreviousDataSets
 	{
+		// プロセスで 1 つを使い回すので、STEP2 と予想を同じプロセスで同時に動かすと集計が混ざる
 		private static PreviousDataSets _PDS = new();
 
 		private PreviousDataSets()

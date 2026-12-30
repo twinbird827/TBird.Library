@@ -470,10 +470,12 @@ WHERE  (ﾚｰｽID, 取得日時) IN (SELECT ﾚｰｽID, MAX(取得日時) FRO
 
 		public static async IAsyncEnumerable<Race> GetRaceAsync(this SQLiteControl conn)
 		{
+			// 予想中のﾚｰｽは着順 0 で一時的に入っている
 			var sql = @"
 SELECT h.ﾚｰｽID, h.ﾚｰｽ名, h.開催場所, h.距離, h.馬場, h.馬場状態, h.ﾗﾝｸ1, h.優勝賞金, h.開催日, h.頭数
 FROM   t_orig_h h
 WHERE  CAST(h.障害 AS INTEGER) = 0
+AND    EXISTS (SELECT 1 FROM t_orig_d d WHERE d.ﾚｰｽID = h.ﾚｰｽID AND CAST(d.着順 AS REAL) > 0)
 ORDER BY h.開催日, h.ﾚｰｽID
 ";
 
@@ -487,7 +489,7 @@ ORDER BY h.開催日, h.ﾚｰｽID
 		{
 			var sql = @"
 WITH
-v_orig AS (SELECT 馬場, 馬場状態, 距離, NULLIF(CAST(上り AS REAL), 0) 上り, CAST(ﾀｲﾑ変換 AS REAL) ﾀｲﾑ変換 FROM t_orig_h h, t_orig_d d WHERE h.ﾚｰｽID = d.ﾚｰｽID AND CAST(h.障害 AS INTEGER) = 0),
+v_orig AS (SELECT 馬場, 馬場状態, 距離, NULLIF(CAST(上り AS REAL), 0) 上り, CAST(ﾀｲﾑ変換 AS REAL) ﾀｲﾑ変換 FROM t_orig_h h, t_orig_d d WHERE h.ﾚｰｽID = d.ﾚｰｽID AND CAST(h.障害 AS INTEGER) = 0 AND CAST(d.着順 AS REAL) > 0),
 v_group1 AS (SELECT 馬場, 馬場状態, 距離, AVG(上り) 上り, AVG(ﾀｲﾑ変換) ﾀｲﾑ変換, COUNT(*) CNT FROM v_orig GROUP BY 馬場, 馬場状態, 距離),
 v_group2 AS (SELECT 馬場, 距離, AVG(上り) 上り, AVG(ﾀｲﾑ変換) ﾀｲﾑ変換 FROM v_orig GROUP BY 馬場, 距離),
 v_baba AS (SELECT DISTINCT 馬場状態 FROM v_group1)
@@ -516,8 +518,9 @@ WHERE  1 = 1
 
 		public static async IAsyncEnumerable<(Race Race, RaceDetail[] Details)> GetRaceDetailsGroupedAsync(this SQLiteControl conn, DateTime date)
 		{
+			// 予想中のﾚｰｽは着順 0 で一時的に入っている
 			var sql = $@"{GetRaceDetailSql()}
-AND CAST(h.障害 AS INTEGER) = 0 AND h.開催日 < ?
+AND CAST(h.障害 AS INTEGER) = 0 AND h.開催日 < ? AND CAST(d.着順 AS REAL) > 0
 ORDER BY h.開催日 ASC, h.ﾚｰｽID ASC, d.馬番 ASC
 ";
 			var parameters = new[]
