@@ -76,6 +76,11 @@ namespace Netkeiba.Models
 			("母父", (x, k) => (x.DamSire, "", 0, 0)),
 			("母父×芝ダ", (x, k) => (x.DamSire, "", k.Surface, 0)),
 			("枠×コース", (x, k) => (x.Race.Place, "", k.Surface * 10 + k.Gate, x.Race.Distance)),
+			("生産者×距離", (x, k) => (x.Breeder, "", k.Surface, k.Distance)),
+			("生産者×新馬", (x, k) => (x.Breeder, "", k.Debut, 0)),
+			("生産者×場", (x, k) => (x.Breeder, x.Race.Place, 0, 0)),
+			("生産者×調教師", (x, k) => (x.Breeder, x.Trainer, 0, 0)),
+			("生産者×父", (x, k) => (x.Breeder, x.Sire, 0, 0)),
 		];
 
 		// 「条件ごとの期待との差」を集計する生の値の列

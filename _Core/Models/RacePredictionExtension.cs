@@ -14,7 +14,25 @@ namespace Netkeiba.Models
 			);
 		}
 
-		/// <summary>市場の勝率を、割安度モデルの出発点の対数オッズにする</summary>
+		/// <summary>行ごとの値を、レースごとに合計 1 の勝率にする</summary>
+		/// <param name="races">行ごとのレースの番号。同じレースの行は続いている前提</param>
+		public static double[] Softmax(ReadOnlySpan<double> values, ReadOnlySpan<int> races)
+		{
+			var results = new double[values.Length];
+			for (int start = 0, end; start < values.Length; start = end)
+			{
+				var max = values[start];
+				for (end = start + 1; end < values.Length && races[end] == races[start]; end++) max = Math.Max(max, values[end]);
+
+				var sum = 0d;
+				// 値が大きくても指数が無限大にならないよう、最大値を引く
+				for (var i = start; i < end; i++) sum += results[i] = Math.Exp(values[i] - max);
+				for (var i = start; i < end; i++) results[i] /= sum;
+			}
+			return results;
+		}
+
+		/// <summary>市場の勝率を、変化の回帰に渡す対数オッズにする</summary>
 		public static double Logit(double p)
 		{
 			p = Math.Clamp(p, 1e-5, 1 - 1e-5);
