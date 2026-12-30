@@ -32,8 +32,9 @@ namespace Netkeiba.Core.Tests
 			Assert.That(results.Select(x => x.Detail.Umaban), Is.EqualTo(new[] { 1, 2, 3, 4 }));
 			Assert.That(runners.Sum(x => x.Win.Score), Is.EqualTo(1f).Within(1e-5f));
 			Assert.That(runners.Select(x => x.Win.Rank), Is.EqualTo(new[] { 1, 3, 2 }));
-			// モデルの出力が 0 の馬は市場と同じ評価なので割安度 1
-			Assert.That(runners[0].Value.Score, Is.EqualTo(1f).Within(1e-5f));
+			// 変化が 0 なら、割安度は合計 1 に直した勝率と市場の勝率の比になる
+			var market = ValueHistory.GetMarket(new[] { 2.0, 4.0, 4.0 });
+			Assert.That(runners.Select(x => x.Value.Score), Is.EqualTo(runners.Select((x, i) => x.Win.Score / (float)market[i])).Within(1e-5f));
 			Assert.That(runners[2].Value.Score, Is.GreaterThan(1f));
 			Assert.That(runners[0].EV.Score, Is.EqualTo(runners[0].Win.Score * 2f).Within(1e-5f));
 			Assert.That(new[] { scratched.Win.Score, scratched.Top2.Score, scratched.Top3.Score, scratched.EV.Score, scratched.Value.Score, scratched.PlaceBreakEven, scratched.OutRate }, Is.All.NaN);
@@ -47,29 +48,30 @@ namespace Netkeiba.Core.Tests
 			Assert.That(() => RacePrediction.GetRunners(Race("0", "0")), Throws.InvalidOperationException.With.Message.Contains("発売前"));
 		}
 
-		// 割安度は 2 番が 1、3 番と 4 番が 1 より大きく、最大は 4 番。1 番は取消
-		[TestCase("G1古", 1.1, new[] { 0, 0, 2, 1 }, "割安買い(1.1以上) 4番")]
-		[TestCase("G1古", 1.26, new[] { 0, 0, 0, 1 }, "割安買い(1.26以上) 4番")]
+		// 割安度は 2 番が約 0.86、3 番が約 1.07、4 番が約 1.22。1 番は取消
+		[TestCase("G1古", 1.05, new[] { 0, 0, 2, 1 }, "割安買い(1.05以上) 4番")]
+		[TestCase("G1古", 1.2, new[] { 0, 0, 0, 1 }, "割安買い(1.2以上) 4番")]
 		[TestCase("G1古", 3.0, new[] { 0, 0, 0, 0 }, "割安買い(3以上) 見送り")]
-		[TestCase("G1障", 1.1, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
-		[TestCase("未勝利障", 1.1, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
+		[TestCase("G1障", 1.05, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
+		[TestCase("未勝利障", 1.05, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
 		public void OnlyTopValueHorseOverLineIsBought(string grade, double line, int[] ranks, string text)
 		{
 			var results = RacePrediction.CalculatePrediction(RaceOf(grade, "0", "2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, new double[3], line, 0.95, 0.82).ToArray();
 
-			Assert.That(results.Count(x => 1.1f <= x.Value.Score), Is.EqualTo(2));
+			Assert.That(results.Count(x => 1.05f <= x.Value.Score), Is.EqualTo(2));
 			Assert.That(results.Select(x => x.Value.Rank), Is.EqualTo(ranks));
 			Assert.That(RacePrediction.GetValueBetText(results, line), Is.EqualTo(text));
 		}
 
-		// これから売れると予想した馬は割安度だけを割り引き、勝率は変えない
+		// これから売れると予想した馬の割安度をほかの馬に比べて割り引き、勝率は変えない。全頭が同じだけ売れるなら割安度も変わらない
 		[Test]
-		public void PositiveDriftLowersOnlyValue()
+		public void DriftChangesValueRelativelyButNotWin()
 		{
-			RacePrediction[] Predict(params double[] drifts) => RacePrediction.CalculatePrediction(Race("2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, drifts, 1.26, 0.95, 0.82).ToArray();
+			RacePrediction[] Predict(params double[] drifts) => RacePrediction.CalculatePrediction(Race("2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, drifts, 1.21, 0.95, 0.82).ToArray();
 			var (before, after) = (Predict(0, 0, 0), Predict(0, 0, 0.4));
 
-			Assert.That(after.Select(x => x.Value.Score), Is.EqualTo(before.Select((x, i) => i == 2 ? x.Value.Score * MathF.Exp(-0.4f) : x.Value.Score)).Within(1e-5f));
+			Assert.That(after[2].Value.Score / after[0].Value.Score, Is.EqualTo(before[2].Value.Score / before[0].Value.Score * MathF.Exp(-0.4f)).Within(1e-5f));
+			Assert.That(Predict(0.4, 0.4, 0.4).Select(x => x.Value.Score), Is.EqualTo(before.Select(x => x.Value.Score)).Within(1e-5f));
 			Assert.That(after.Select(x => x.Win.Score), Is.EqualTo(before.Select(x => x.Win.Score)));
 			Assert.That(before.Select(x => x.Value.Rank), Is.EqualTo(new[] { 0, 0, 1 }));
 			Assert.That(after.Select(x => x.Value.Rank), Is.All.Zero);

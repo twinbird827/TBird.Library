@@ -31,7 +31,7 @@ namespace Netkeiba.Models
 		/// <summary>EV = 勝率 × 単勝</summary>
 		public RaceScore EV { get; } = new();
 
-		/// <summary>割安度（合計 1 にする前の勝率 ÷ 予想した確定時の市場の勝率）。Rank は割安買いの線以上の馬の中の順位（1 が割安買いで買う馬）で、線に届かない馬と障害レースは 0</summary>
+		/// <summary>割安度（勝率 ÷ 予想した確定時の市場の勝率。どちらもレース内で合計 1 に直した値）。Rank は割安買いの線以上の馬の中の順位（1 が割安買いで買う馬）で、線に届かない馬と障害レースは 0</summary>
 		public RaceScore Value { get; } = new();
 
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
@@ -241,9 +241,11 @@ namespace Netkeiba.Models
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
 			var probs = market.Select((p, i) => 1 / (1 + Math.Exp(-(RacePredictionExtension.Logit(p) + scores[i])))).ToArray();
-			var values = probs.Select((p, i) => p / (market[i] * Math.Exp(drifts[i]))).ToArray();
 			var sum = probs.Sum();
 			var p1 = probs.Select(p => p / sum).ToArray();
+			var closings = market.Select((m, i) => m * Math.Exp(drifts[i])).ToArray();
+			var closingSum = closings.Sum();
+			var values = p1.Select((p, i) => p / (closings[i] / closingSum)).ToArray();
 			var (p2, p3) = RacePredictionExtension.Harville(p1);
 
 			var results = details
