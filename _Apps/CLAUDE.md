@@ -8,8 +8,9 @@
 - `STEP1OikiriCommand` - オイキリデータ処理
 - `STEP1BikouCommand` - 取込済みの全レースの備考の取り直し（`t_bikou_done` で済んだレースを飛ばすので、止めても続きから再開できる）
 - `STEP2Command` - データ前処理
-- `STEP3Command` - 割安度モデル（市場の勝率を出発点に固定し、市場の間違いだけを学ぶ LightGBM）の学習
+- `STEP3Command` - 割安度モデル（市場の勝率を出発点に固定し、市場の間違いだけを学ぶ LightGBM）と、発走 10 分前から確定までのオッズの変化を当てる回帰の学習
 - `STEP4*` - 予測結果の表示・分析。単勝オッズを出発点に使うので、発売前のレースは予想できない
+- 結果の「割安度」は、モデルの勝率 ÷ 予想した確定の市場の勝率。締切までに売れてオッズが下がる分を先に割り引いた値
 - 結果の「割安買い」は、割安度 1 位の馬が線（`AppSetting.ValueLine`）以上のときだけその馬を買う判定で、届かなければ見送り、障害レースは対象外。判定は `_Core/Models/RacePrediction.cs` にあり、Discord の画像と共通
 - 結果の行のグレーは、圏外率が `AppSetting.OutRateLine` を超えるか、割安度が `AppSetting.OverpricedLine` を下回る馬（障害レースは付けない）。順位の色はグレーの馬を除いた順位で付く。判定は `_Core/Models/RacePrediction.cs` にあり、Discord の画像と共通
 - STEP1/2/3 の本体は `_Core/Steps/` にあり、コマンドは確認ダイアログ・進捗表示などの UI だけを持つ

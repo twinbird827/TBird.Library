@@ -39,6 +39,10 @@ namespace Netkeiba.Models
 
 		/// <summary>既存の特徴量（t_model の行）がある馬。頭数・順位・期待との差はこの馬だけで数える</summary>
 		public ValueRun[] Targets { get; }
+
+		/// <summary>今回の発走前オッズ</summary>
+		/// <remarks>学習では ValueRun.Odds が確定オッズなので、そこから作ると先読みになる</remarks>
+		public RaceOdds Odds { get; set; } = [];
 	}
 
 	/// <summary>ValueHistory に流す 1 頭の出走</summary>

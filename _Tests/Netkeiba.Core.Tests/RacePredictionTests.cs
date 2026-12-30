@@ -25,7 +25,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void ScratchedHorseIsLeftOutOfProbabilities()
 		{
-			var results = RacePrediction.CalculatePrediction(Race("2.0", "0", "4.0", "4.0"), new[] { 0d, 0d, 0.5 }, 1.26, 0.95, 0.82).ToArray();
+			var results = RacePrediction.CalculatePrediction(Race("2.0", "0", "4.0", "4.0"), new[] { 0d, 0d, 0.5 }, new double[3], 1.26, 0.95, 0.82).ToArray();
 			var runners = results.Where(x => x.Detail.Umaban != 2).ToArray();
 			var scratched = results.Single(x => x.Detail.Umaban == 2);
 
@@ -55,11 +55,24 @@ namespace Netkeiba.Core.Tests
 		[TestCase("未勝利障", 1.1, 0, "割安買い 対象外（障害）")]
 		public void OnlyTopValueHorseOverLineIsBought(string grade, double line, int umaban, string text)
 		{
-			var results = RacePrediction.CalculatePrediction(RaceOf(grade, "0", "2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, line, 0.95, 0.82).ToArray();
+			var results = RacePrediction.CalculatePrediction(RaceOf(grade, "0", "2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, new double[3], line, 0.95, 0.82).ToArray();
 
 			Assert.That(results.Count(x => 1.1f <= x.Value.Score), Is.EqualTo(2));
 			Assert.That(results.Select(x => x.Value.Rank), Is.EqualTo(results.Select(x => x.Detail.Umaban == umaban ? 1 : 0)));
 			Assert.That(RacePrediction.GetValueBetText(results, line), Is.EqualTo(text));
+		}
+
+		// これから売れると予想した馬は割安度だけを割り引き、勝率は変えない
+		[Test]
+		public void PositiveDriftLowersOnlyValue()
+		{
+			RacePrediction[] Predict(params double[] drifts) => RacePrediction.CalculatePrediction(Race("2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, drifts, 1.26, 0.95, 0.82).ToArray();
+			var (before, after) = (Predict(0, 0, 0), Predict(0, 0, 0.4));
+
+			Assert.That(after.Select(x => x.Value.Score), Is.EqualTo(before.Select((x, i) => i == 2 ? x.Value.Score * MathF.Exp(-0.4f) : x.Value.Score)).Within(1e-5f));
+			Assert.That(after.Select(x => x.Win.Score), Is.EqualTo(before.Select(x => x.Win.Score)));
+			Assert.That(before.Select(x => x.Value.Rank), Is.EqualTo(new[] { 0, 0, 1 }));
+			Assert.That(after.Select(x => x.Value.Rank), Is.All.Zero);
 		}
 
 		// 圏外率が 95% を超えるのは 8 番だけ、割安度が 0.82 を下回るのは出力が負の 3 番だけ
@@ -70,7 +83,7 @@ namespace Netkeiba.Core.Tests
 		[TestCase("G1障", 0.95, 0.82, new int[0])]
 		public void HorseOverOutRateLineOrUnderOverpricedLineIsAvoided(string grade, double outRateLine, double overpricedLine, int[] umabans)
 		{
-			var results = RacePrediction.CalculatePrediction(RaceOf(grade, OddsWithLongShot), new[] { 0, 0, -1d, 0, 0, 0, 0, 0 }, 1.26, outRateLine, overpricedLine).ToArray();
+			var results = RacePrediction.CalculatePrediction(RaceOf(grade, OddsWithLongShot), new[] { 0, 0, -1d, 0, 0, 0, 0, 0 }, new double[8], 1.26, outRateLine, overpricedLine).ToArray();
 
 			Assert.That(results.Where(x => x.IsAvoid).Select(x => x.Detail.Umaban), Is.EqualTo(umabans));
 			Assert.That(results.Select(x => x.OutRate), Is.All.InRange(0f, 1f));
@@ -81,7 +94,7 @@ namespace Netkeiba.Core.Tests
 		[Test]
 		public void AvoidedHorseIsLeftOutOfRanksButStillBought()
 		{
-			var results = RacePrediction.CalculatePrediction(Race(OddsWithLongShot), new[] { 0, 0, 0, 0, 0, 0, 0, 1d }, 1.26, 0.95, 0.82).ToArray();
+			var results = RacePrediction.CalculatePrediction(Race(OddsWithLongShot), new[] { 0, 0, 0, 0, 0, 0, 0, 1d }, new double[8], 1.26, 0.95, 0.82).ToArray();
 			var avoided = results[7];
 
 			Assert.That(results.Where(x => x.IsAvoid), Is.EqualTo(new[] { avoided }));

@@ -2,6 +2,7 @@
 using AngleSharp.Html.Dom;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -15,7 +16,7 @@ namespace Netkeiba
 	{
 		private static string[] Arr(params string[] arr) => arr;
 
-		/// <summary>券種（1 単勝・2 複勝）のオッズを、ゼロ埋め 2 桁の馬番ごとに API の配列のまま返す</summary>
+		/// <summary>券種（1 単勝・2 複勝・4 馬連）のオッズを、ゼロ埋め 2 桁の馬番（馬連は 2 頭分の 4 桁）ごとに API の配列のまま返す。取れなければ空</summary>
 		public static async Task<Dictionary<string, string[]>> GetOdds(string raceid, int type)
 		{
 			try
@@ -37,6 +38,14 @@ namespace Netkeiba
 			return doc.RootElement.GetProperty("data").GetProperty("odds").GetProperty(type.ToString())
 				.EnumerateObject()
 				.ToDictionary(x => x.Name, x => x.Value.EnumerateArray().Select(v => v.GetString() ?? "").ToArray());
+		}
+
+		/// <summary>ParseOdds の値を数値に直す。キーは馬番（馬連は小さい馬番 × 100 + 大きい馬番）、High は複勝の上限。取消の馬の文字と 0 は欠損にする</summary>
+		public static Dictionary<int, (double Low, double High)> ParseNumbers(Dictionary<string, string[]> odds)
+		{
+			static double Parse(string? s) => double.TryParse(s, NumberStyles.AllowDecimalPoint | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out var x) && 0 < x ? x : double.NaN;
+
+			return odds.ToDictionary(x => int.Parse(x.Key, CultureInfo.InvariantCulture), x => (Parse(x.Value.ElementAtOrDefault(0)), Parse(x.Value.ElementAtOrDefault(1))));
 		}
 
 		public static async Task<List<Dictionary<string, string>>> GetRaceResults(string raceid)

@@ -2,11 +2,13 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
 using System.Data.SQLite;
 using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using TBird.Core;
 using TBird.DB;
@@ -362,10 +364,29 @@ SELECT DISTINCT 馬ID FROM (SELECT 父ID 馬ID FROM t_uma UNION ALL SELECT 母�
 			return length == null || length is DBNull || length.Int32() == OptimizedHorseFeatures.BlobLength;
 		}
 
-		/// <summary>予想時に取得した単勝・複勝の履歴。再取得できないので STEP1 の作り直しでも消さない</summary>
+		/// <summary>予想時に取得した単勝・複勝の履歴（t_odds）と、時点・券種ごとのオッズ（t_odds_point）。再取得できないので STEP1 の作り直しでも消さない</summary>
 		public static async Task CreateOdds(this SQLiteControl conn)
 		{
 			await conn.Create("t_odds", Arr("ﾚｰｽID", "馬番", "取得日時", "単勝", "複勝下限", "複勝上限"), Arr("ﾚｰｽID", "馬番", "取得日時"));
+			await conn.Create("t_odds_point", Arr("ﾚｰｽID", "分前", "種類", "取得日時", "オッズ"), Arr("ﾚｰｽID", "分前", "種類"));
+		}
+
+		/// <summary>1 レース・1 時点・1 券種のオッズを残す。空なら書かない</summary>
+		/// <param name="minutes">発走の何分前か</param>
+		/// <param name="odds">NetkeibaGetter.GetOdds の値</param>
+		public static async Task InsertOddsPointAsync(this SQLiteControl conn, string raceid, int minutes, int type, Dictionary<string, string[]> odds, DateTime acquired)
+		{
+			if (odds.Count == 0) return;
+
+			await conn.CreateOdds();
+			await conn.InsertAsync("t_odds_point", new Dictionary<string, string>()
+			{
+				["ﾚｰｽID"] = raceid,
+				["分前"] = minutes.ToString(),
+				["種類"] = type.ToString(),
+				["取得日時"] = acquired.ToString("yyyy/MM/dd HH:mm:ss"),
+				["オッズ"] = JsonSerializer.Serialize(odds),
+			});
 		}
 
 		/// <summary>複勝下限・上限が 0 以下か NaN の馬はその列を NULL で書く</summary>
@@ -390,18 +411,46 @@ SELECT DISTINCT 馬ID FROM (SELECT 父ID 馬ID FROM t_uma UNION ALL SELECT 母�
 			}
 		}
 
-		/// <summary>発走前の単勝をﾚｰｽIDと馬番で返す。同じﾚｰｽを複数回取得していれば最も遅い回を使う</summary>
-		public static async Task<Dictionary<(string RaceId, int Umaban), double>> GetWinOddsAsync(this SQLiteControl conn)
+		/// <summary>t_odds にある全ﾚｰｽの発走前オッズをﾚｰｽIDごとに返す。「今」の単勝・複勝は t_odds の値で、複数回取得していれば最も遅い回を使う</summary>
+		public static async Task<Dictionary<string, RaceOdds>> GetRaceOddsAsync(this SQLiteControl conn)
 		{
 			await conn.CreateOdds();
 
 			var sql = @"
-SELECT ﾚｰｽID, CAST(馬番 AS INTEGER), CAST(単勝 AS REAL)
+SELECT ﾚｰｽID, CAST(馬番 AS INTEGER), CAST(単勝 AS REAL), CAST(複勝下限 AS REAL), CAST(複勝上限 AS REAL)
 FROM   t_odds
 WHERE  (ﾚｰｽID, 取得日時) IN (SELECT ﾚｰｽID, MAX(取得日時) FROM t_odds GROUP BY ﾚｰｽID)
 ";
-			var rows = await conn.GetRows(r => (r.GetString(0), (int)r.GetInt64(1), r.GetDouble(2)), sql);
-			return rows.ToDictionary(x => (x.Item1, x.Item2), x => x.Item3);
+			static double Number(DbDataReader r, int i) => !r.IsDBNull(i) && r.GetDouble(i) is var x && 0 < x ? x : double.NaN;
+			var rows = await conn.GetRows(r => (RaceId: r.GetString(0), Umaban: (int)r.GetInt64(1), Win: Number(r, 2), Low: Number(r, 3), High: Number(r, 4)), sql);
+			var results = rows.GroupBy(x => x.RaceId).ToDictionary(g => g.Key, g => new RaceOdds
+			{
+				[(RaceOdds.Now, 1)] = g.ToDictionary(x => x.Umaban, x => (x.Win, double.NaN)),
+				[(RaceOdds.Now, 2)] = g.ToDictionary(x => x.Umaban, x => (x.Low, x.High)),
+			});
+			await conn.ReadOddsPointsAsync(string.Empty, results);
+			return results;
+		}
+
+		/// <summary>1 ﾚｰｽの、「今」より前の時点のオッズを返す</summary>
+		public static async Task<RaceOdds> GetOddsPointsAsync(this SQLiteControl conn, string raceid)
+		{
+			await conn.CreateOdds();
+
+			var odds = new RaceOdds();
+			await conn.ReadOddsPointsAsync($"WHERE ﾚｰｽID = ? AND 分前 <> '{RaceOdds.Now}'", new() { [raceid] = odds }, SQLiteUtil.CreateParameter(DbType.String, raceid));
+			return odds;
+		}
+
+		/// <summary>t_odds_point の行を、results にあるﾚｰｽだけ results へ足す</summary>
+		private static async Task ReadOddsPointsAsync(this SQLiteControl conn, string where, Dictionary<string, RaceOdds> results, params SQLiteParameter[] parameters)
+		{
+			using var reader = await conn.ExecuteReaderAsync($"SELECT ﾚｰｽID, CAST(分前 AS INTEGER), CAST(種類 AS INTEGER), オッズ FROM t_odds_point {where}", parameters);
+			while (await reader.ReadAsync())
+			{
+				if (!results.TryGetValue(reader.GetString(0), out var odds)) continue;
+				odds[((int)reader.GetInt64(1), (int)reader.GetInt64(2))] = NetkeibaGetter.ParseNumbers(JsonSerializer.Deserialize<Dictionary<string, string[]>>(reader.GetString(3)).NotNull());
+			}
 		}
 
 		public static async Task InsertModelAsync(this SQLiteControl conn, OptimizedHorseFeatures[] features)

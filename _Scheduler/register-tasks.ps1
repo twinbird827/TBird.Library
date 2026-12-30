@@ -22,7 +22,7 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 
 $tasks = @(
     @{ Name = "Netkeiba weekly";  Argument = "weekly";  Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Friday -At "20:00") },
-    @{ Name = "Netkeiba raceday"; Argument = "raceday"; Trigger = (New-ScheduledTaskTrigger -Daily -At "09:00") }
+    @{ Name = "Netkeiba raceday"; Argument = "raceday"; Trigger = (New-ScheduledTaskTrigger -Daily -At "08:00") }
 )
 
 foreach ($task in $tasks) {
