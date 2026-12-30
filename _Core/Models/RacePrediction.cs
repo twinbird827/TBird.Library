@@ -266,14 +266,10 @@ namespace Netkeiba.Models
 			results.CalculateRank(x => x.EV);
 
 			// 線の検証と同じ精度にするため、float に落とす前の値で比べる
-			var overLine = Enumerable.Range(0, runners.Length)
+			Enumerable.Range(0, runners.Length)
 				.Where(i => line <= values[i] && !IsHurdle(runners[i].Race))
 				.OrderByDescending(i => values[i])
-				.ToArray();
-			for (var rank = 1; rank <= overLine.Length; rank++)
-			{
-				results[Array.IndexOf(details, runners[overLine[rank - 1]])].Value.Rank = rank;
-			}
+				.ForEach((i, order) => results[Array.IndexOf(details, runners[i])].Value.Rank = order + 1);
 
 			return results.OrderBy(x => x.Detail.Umaban);
 		}
