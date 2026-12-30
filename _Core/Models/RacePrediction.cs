@@ -31,7 +31,7 @@ namespace Netkeiba.Models
 		/// <summary>EV = 勝率 × 単勝</summary>
 		public RaceScore EV { get; } = new();
 
-		/// <summary>割安度（合計 1 にする前の勝率 ÷ 予想した確定時の市場の勝率）。Rank は順位でなく、割安買いで買う馬だけ 1、他の馬は 0</summary>
+		/// <summary>割安度（合計 1 にする前の勝率 ÷ 予想した確定時の市場の勝率）。Rank は割安買いの線以上の馬の中の順位（1 が割安買いで買う馬）で、線に届かない馬と障害レースは 0</summary>
 		public RaceScore Value { get; } = new();
 
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
@@ -266,11 +266,10 @@ namespace Netkeiba.Models
 			results.CalculateRank(x => x.EV);
 
 			// 線の検証と同じ精度にするため、float に落とす前の値で比べる
-			var buy = Array.FindIndex(values, x => line <= x && x == values.Max());
-			if (0 <= buy && !IsHurdle(runners[buy].Race))
-			{
-				results[Array.IndexOf(details, runners[buy])].Value.Rank = 1;
-			}
+			Enumerable.Range(0, runners.Length)
+				.Where(i => line <= values[i] && !IsHurdle(runners[i].Race))
+				.OrderByDescending(i => values[i])
+				.ForEach((i, order) => results[Array.IndexOf(details, runners[i])].Value.Rank = order + 1);
 
 			return results.OrderBy(x => x.Detail.Umaban);
 		}

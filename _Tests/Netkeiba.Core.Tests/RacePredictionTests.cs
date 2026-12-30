@@ -48,17 +48,17 @@ namespace Netkeiba.Core.Tests
 		}
 
 		// 割安度は 2 番が 1、3 番と 4 番が 1 より大きく、最大は 4 番。1 番は取消
-		[TestCase("G1古", 1.1, 4, "割安買い(1.1以上) 4番")]
-		[TestCase("G1古", 1.26, 4, "割安買い(1.26以上) 4番")]
-		[TestCase("G1古", 3.0, 0, "割安買い(3以上) 見送り")]
-		[TestCase("G1障", 1.1, 0, "割安買い 対象外（障害）")]
-		[TestCase("未勝利障", 1.1, 0, "割安買い 対象外（障害）")]
-		public void OnlyTopValueHorseOverLineIsBought(string grade, double line, int umaban, string text)
+		[TestCase("G1古", 1.1, new[] { 0, 0, 2, 1 }, "割安買い(1.1以上) 4番")]
+		[TestCase("G1古", 1.26, new[] { 0, 0, 0, 1 }, "割安買い(1.26以上) 4番")]
+		[TestCase("G1古", 3.0, new[] { 0, 0, 0, 0 }, "割安買い(3以上) 見送り")]
+		[TestCase("G1障", 1.1, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
+		[TestCase("未勝利障", 1.1, new[] { 0, 0, 0, 0 }, "割安買い 対象外（障害）")]
+		public void OnlyTopValueHorseOverLineIsBought(string grade, double line, int[] ranks, string text)
 		{
 			var results = RacePrediction.CalculatePrediction(RaceOf(grade, "0", "2.0", "4.0", "4.0"), new[] { 0d, 0.3, 0.5 }, new double[3], line, 0.95, 0.82).ToArray();
 
 			Assert.That(results.Count(x => 1.1f <= x.Value.Score), Is.EqualTo(2));
-			Assert.That(results.Select(x => x.Value.Rank), Is.EqualTo(results.Select(x => x.Detail.Umaban == umaban ? 1 : 0)));
+			Assert.That(results.Select(x => x.Value.Rank), Is.EqualTo(ranks));
 			Assert.That(RacePrediction.GetValueBetText(results, line), Is.EqualTo(text));
 		}
 
