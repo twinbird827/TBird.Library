@@ -8,7 +8,7 @@ using TBird.Core;
 namespace Netkeiba.Models
 {
 	/// <summary>割安度モデルの特徴量を、過去の走を開催日順に流しながら作る。学習と予想の両方がここを通る</summary>
-	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）、docs/research/netkeiba-value-hype.md（急変）、ValueMarket（発走前の市場）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
+	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）、docs/research/netkeiba-value-hype.md（急変）、ValueMarket（発走前の市場）、docs/research/netkeiba-value-season.md（季節と相手の次走）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
 	public class ValueHistory
 	{
 		/// <summary>予想時の DB が持つのは金曜の weekly までの結果なので、学習でも直前の走を同じだけ見ない</summary>
@@ -44,9 +44,15 @@ namespace Netkeiba.Models
 			["TrainerRuns30", "TrainerTop3Rate30"],
 			["Surface", "LayoffRun", "FreshRuns", "FreshTop3Rate"],
 			["CleanFinishPct5", "Trouble5"],
+			["Month", "MareOnly"],
+			["BeatenByNextPos", "BeatenByNextTop3", "BeatenByNextCount", "RivalNextPos", "RivalNextTop3", "RivalNextCount"],
 		];
-		// レース内で全頭同じ値か、それ自体がレース内の順位なので、順位の列を作らない
-		private static readonly string[] NoRank = ["Surface", "AgeRaceRank"];
+		// 相手の次走の列は、順位の列を作らない形で効果を測ってある。ほかは、レース内で全頭同じ値か、それ自体がレース内の順位
+		private static readonly string[] NoRank =
+		[
+			"Surface", "AgeRaceRank", "Month", "MareOnly",
+			"BeatenByNextPos", "BeatenByNextTop3", "BeatenByNextCount", "RivalNextPos", "RivalNextTop3", "RivalNextCount",
+		];
 
 		private static readonly string[] Kinds = ["1着", "3着内", "着順", "勝ち馬差", "条件基準差", "上がり", "前半位置"];
 		// 1着・3着内 の見込みはオッズから直接決まり、残りは回帰で出す
@@ -81,6 +87,7 @@ namespace Netkeiba.Models
 			("生産者×場", (x, k) => (x.Breeder, x.Race.Place, 0, 0)),
 			("生産者×調教師", (x, k) => (x.Breeder, x.Trainer, 0, 0)),
 			("生産者×父", (x, k) => (x.Breeder, x.Sire, 0, 0)),
+			("月×性", (x, k) => ("", "", x.Race.Date.Month, k.Gender)),
 		];
 
 		// 「条件ごとの期待との差」を集計する生の値の列
@@ -128,6 +135,7 @@ namespace Netkeiba.Models
 		private static readonly int[] ConditionIndexes = ConditionNames.Select(x => Array.IndexOf(Columns, x)).ToArray();
 		private static readonly bool[] OikiriConditions = ConditionNames.Select(x => x.StartsWith("Oikiri", StringComparison.Ordinal)).ToArray();
 		private static readonly int AgeIndex = Array.IndexOf(FeatureNames, "Age");
+		private static readonly int GenderIndex = Array.IndexOf(FeatureNames, "Gender");
 		private static readonly int RestDaysIndex = Array.IndexOf(FeatureNames, "RestDays");
 		private static readonly int RaceCountIndex = Array.IndexOf(FeatureNames, "RaceCount");
 
@@ -270,6 +278,7 @@ namespace Netkeiba.Models
 			var trainer = _trainers.GetValueOrDefault(run.Trainer) ?? new Rides();
 			var trainer30 = trainer.Since(date.AddDays(-30));
 			var surface = race.Jump ? double.NaN : race.Grass ? 1 : 0;
+			var mareOnly = race.Targets.All(x => x.Features.NotNull()[GenderIndex] == 0) ? 1 : 0;
 
 			if (!_horses.TryGetValue(run.Horse, out var past))
 			{
@@ -287,6 +296,8 @@ namespace Netkeiba.Models
 					trainer30.Count, trainer30.Rate,
 					surface, nan, nan, nan,
 					nan, nan,
+					date.Month, mareOnly,
+					nan, nan, nan, nan, nan, nan,
 				];
 			}
 
@@ -316,6 +327,13 @@ namespace Netkeiba.Models
 			var layoff = Enumerable.Range(1, count).LastOrDefault(i => LayoffDays <= Gap(i));
 			var fresh = Enumerable.Range(1, count - 1).Where(i => LayoffDays <= Gap(i)).ToArray();
 			var before = _jockeys[past[^1].Jockey];
+			var last = past[^1];
+			var nexts = last.Race.Runs.Where(x => !ReferenceEquals(x, last))
+				.Select(x => (x.Finish, Next: GetNext(x)))
+				.Where(x => x.Next != null)
+				.ToArray();
+			var beatenBy = nexts.Where(x => x.Finish < last.Finish).Select(x => x.Next!).ToArray();
+			var rivals = nexts.Select(x => x.Next!).ToArray();
 
 			return
 			[
@@ -331,8 +349,20 @@ namespace Netkeiba.Models
 				trainer30.Count, trainer30.Rate,
 				surface, count - layoff + 1, fresh.Length, Divide(fresh.Count(i => past[i].Finish <= 3), fresh.Length),
 				Mean(last5.Where(x => !x.Trouble).Select(x => x.Finish / x.Race.Heads)), last5.Count(x => x.Trouble),
+				date.Month, mareOnly,
+				GetPosition(beatenBy), Divide(beatenBy.Count(x => x.Finish <= 3), beatenBy.Length), beatenBy.Length,
+				GetPosition(rivals), Divide(rivals.Count(x => x.Finish <= 3), rivals.Length), rivals.Length,
 			];
 		}
+
+		/// <summary>run の馬の、run のすぐ次の走。まだ見えていなければ null</summary>
+		private ValueRun? GetNext(ValueRun run)
+		{
+			var runs = _horses[run.Horse];
+			return runs.ElementAtOrDefault(runs.IndexOf(run) + 1);
+		}
+
+		private static double GetPosition(ValueRun[] runs) => Mean(runs.Select(x => Divide(x.Finish - 1, x.Race.Runs.Length - 1)));
 
 		private static double GetJockeyRate(Rides x) => MinJockeyRides <= x.Count ? x.Since(DateTime.MinValue).Rate : double.NaN;
 
@@ -578,6 +608,7 @@ namespace Netkeiba.Models
 				Debut = float.IsNaN(features[RaceCountIndex]) || features[RaceCountIndex] == 0 ? 1 : 0;
 				Distance = GetIndex(run.Race.Distance, 1300, 1700, 2100, 9999);
 				Gate = GetIndex(gate, 0.25, 0.5, 0.75, 1.01);
+				Gender = (int)(features[GenderIndex] * 2);
 			}
 
 			public int Surface { get; }
@@ -585,6 +616,7 @@ namespace Netkeiba.Models
 			public int Debut { get; }
 			public int Distance { get; }
 			public int Gate { get; }
+			public int Gender { get; }
 
 			private static int GetIndex(double value, params double[] uppers) => uppers.Count(x => x < value);
 		}
