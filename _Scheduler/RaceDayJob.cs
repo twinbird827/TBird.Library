@@ -17,15 +17,50 @@ namespace Netkeiba.Scheduler
 
 			await InitializeAsync(today);
 
-			foreach (var s in schedules)
+			// 取得は数秒で終わるので、同じ時刻なら予想より先にする
+			var actions = schedules
+				.SelectMany(s => ValueMarket.Points.Append(RaceOdds.Now).Select(m => (s.RaceId, s.StartTime, Minutes: m, At: s.StartTime.AddMinutes(-m))))
+				.OrderBy(x => x.At)
+				.ThenBy(x => x.Minutes == RaceOdds.Now);
+			foreach (var x in actions)
 			{
-				await WaitUntilAsync(s.StartTime.AddMinutes(-10));
-				if (s.StartTime <= DateTime.Now) continue;
+				await WaitUntilAsync(x.At);
 
-				await TryAsync(s.RaceId, () => SendRaceAsync(s.RaceId, s.StartTime));
+				if (x.Minutes == RaceOdds.Now)
+				{
+					if (x.StartTime <= DateTime.Now) continue;
+					await TryAsync(x.RaceId, () => SendRaceAsync(x.RaceId, x.StartTime));
+				}
+				else if (DateTime.Now <= x.At + MaxPointDelay)
+				{
+					await TryAsync(x.RaceId, () => SaveOddsPointAsync(x.RaceId, x.Minutes));
+				}
+				else
+				{
+					MessageService.Debug($"ﾚｰｽID：{x.RaceId} の {x.Minutes} 分前のオッズは、時刻を過ぎたため取得しません。");
+				}
 			}
 
 			return 0;
+		}
+
+		// これより遅れて取ると、別の時点のオッズがその時点の値として残る
+		private static readonly TimeSpan MaxPointDelay = TimeSpan.FromMinutes(2);
+
+		private static async Task SaveOddsPointAsync(string raceid, int minutes)
+		{
+			var win = await NetkeibaGetter.GetOdds(raceid, 1);
+			var place = await NetkeibaGetter.GetOdds(raceid, 2);
+			var acquired = DateTime.Now;
+
+			// WPF の予想が DB を長く書き込み中にすることがあるので、書き込みだけ順番を待つ
+			using (await RacePrediction.LockPredictAsync())
+			using (var conn = AppUtil.CreateSQLiteControl())
+			{
+				await conn.InsertOddsPointAsync(raceid, minutes, 1, win, acquired);
+				await conn.InsertOddsPointAsync(raceid, minutes, 2, place, acquired);
+			}
+			if (win.Count == 0 || place.Count == 0) throw new InvalidOperationException($"{minutes} 分前の単勝か複勝のオッズが取得できません。");
 		}
 
 		public static async Task<int> PredictAsync(string[] raceids)

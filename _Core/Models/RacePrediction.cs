@@ -31,7 +31,7 @@ namespace Netkeiba.Models
 		/// <summary>EV = 勝率 × 単勝</summary>
 		public RaceScore EV { get; } = new();
 
-		/// <summary>割安度（合計 1 にする前の勝率 ÷ 市場の勝率）。Rank は順位でなく、割安買いで買う馬だけ 1、他の馬は 0</summary>
+		/// <summary>割安度（合計 1 にする前の勝率 ÷ 予想した確定時の市場の勝率）。Rank は順位でなく、割安買いで買う馬だけ 1、他の馬は 0</summary>
 		public RaceScore Value { get; } = new();
 
 		/// <summary>複勝の期待値が 1 になるオッズ（1 / 3 着以内確率）</summary>
@@ -48,7 +48,7 @@ namespace Netkeiba.Models
 		public string Name { get; set; } = string.Empty;
 
 		// モデルと、そのモデルの区切り・回帰で作った集計は組で差し替える
-		private static (LightGbmModel Model, ValueHistory History)? _current;
+		private static (LightGbmModel Model, LightGbmModel Drift, ValueHistory History)? _current;
 
 		/// <summary>モデルを読み、開催日 date のレースを予想するための過去の走を集計する</summary>
 		public static async Task InitializeAsync(SQLiteControl conn, DateTime date)
@@ -61,7 +61,7 @@ namespace Netkeiba.Models
 			{
 				var model = ValueModel.Load();
 				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
-				return (new LightGbmModel(model.Model), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
+				return (new LightGbmModel(model.Model), new LightGbmModel(model.Drift), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
 			});
 			await PreviousDataSets.Initialize(conn, date.AddDays(-ValueHistory.DefaultGapDays));
 			_current = current;
@@ -76,23 +76,38 @@ namespace Netkeiba.Models
 			using (var conn = AppUtil.CreateSQLiteControl())
 			{
 				var getShutsuba = false;
+				var isBeforeStart = false;
+				Dictionary<string, string[]> place, quinella;
 
 				MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データを取得します。");
-				if (!await conn.ExistsOrigAsync(raceid))
+				if (await conn.ExistsOrigAsync(raceid))
+				{
+					place = await NetkeibaGetter.GetOdds(raceid, 2);
+					quinella = await NetkeibaGetter.GetOdds(raceid, 4);
+				}
+				else
 				{
 					var racearr = await NetkeibaGetter.GetRaceShutubas(raceid);
+					// 馬の情報の取得は 1 分を超えることがあり、後で取ると単勝と時点がずれる
+					quinella = await NetkeibaGetter.GetOdds(raceid, 4);
+					var acquired = DateTime.Now;
+					isBeforeStart = IsBeforeStart(racearr.FirstOrDefault(), acquired);
+					// 枠順の確定前は馬番が空で重なる
+					place = racearr.GroupBy(x => x["馬番"].Int32().ToString("D2")).ToDictionary(g => g.Key, g => new[] { g.First()["複勝下限"], g.First()["複勝上限"] });
+
 					await conn.BeginTransaction();
 					await conn.InsertShutsubaAsync(racearr);
 					await conn.InsertOikiriAsync(raceid);
 					// 発走 10 分前（scheduler の予想時刻）のオッズは予想後に消えるので、API から取った回だけ残す。
 					// 発走後に開いたレースのオッズは確定オッズで、予想時のオッズの記録にならないので残さない
-					if (IsBeforeStart(racearr.FirstOrDefault(), DateTime.Now))
+					if (isBeforeStart)
 					{
 						var odds = racearr
 							.Select(x => (umaban: x["馬番"].Int32(), odds: x["単勝"].GetSingle(), placeLow: x["複勝下限"].GetSingle(), placeHigh: x["複勝上限"].GetSingle()))
 							.Where(x => 0 < x.odds)
 							.ToArray();
-						await conn.InsertOddsAsync(raceid, odds, DateTime.Now);
+						await conn.InsertOddsAsync(raceid, odds, acquired);
+						await conn.InsertOddsPointAsync(raceid, RaceOdds.Now, 4, quinella, acquired);
 					}
 					conn.Commit();
 					getShutsuba = true;
@@ -117,15 +132,31 @@ namespace Netkeiba.Models
 
 					var features = runners.Select(x => x.ExtractFeatures(runners)).CalculateInRaces();
 					var valueRace = await conn.GetValueRaceAsync(raceid, features.ToDictionary(x => x.Horse, x => OptimizedHorseFeatures.GetFeatures(x.Serialize())));
+					valueRace.Odds = await conn.GetOddsPointsAsync(raceid);
+					valueRace.Odds[(RaceOdds.Now, 1)] = valueRace.Targets.ToDictionary(x => x.Umaban, x => (x.Odds, double.NaN));
+					valueRace.Odds[(RaceOdds.Now, 2)] = NetkeibaGetter.ParseNumbers(place);
+					valueRace.Odds[(RaceOdds.Now, 4)] = NetkeibaGetter.ParseNumbers(quinella);
 					var rows = current.History.GetFeatures(valueRace);
 					if (!ReferenceEquals(_current?.History, current.History)) throw new InvalidOperationException($"日付が選び直されたため、ﾚｰｽID：{raceid} の予想を中止しました。");
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の特徴量を作成しました。");
 
-					var scores = current.Model.Predict(rows.SelectMany(x => x).ToArray(), ValueHistory.Columns.Length)
-						.Select((score, i) => (valueRace.Targets[i].Horse, score))
-						.ToDictionary(x => x.Horse, x => x.score);
-					var predictions = CalculatePrediction(details, runners.Select(x => scores[x.Horse]).ToArray(), AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
+					// valueRace.Targets の順の値を、runners の順に並べ直す
+					double[] ToRunners(double[] values)
+					{
+						var horses = valueRace.Targets.Zip(values).ToDictionary(x => x.First.Horse, x => x.Second);
+						return runners.Select(x => horses[x.Horse]).ToArray();
+					}
+					var matrix = rows.SelectMany(x => x).ToArray();
+					var scores = ToRunners(current.Model.Predict(matrix, ValueHistory.Columns.Length));
+					// 発走後のオッズはもう確定しているので、これから売れる分を割り引かない
+					var drifts = new double[runners.Length];
+					if (isBeforeStart)
+					{
+						var offsets = valueRace.Targets.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray();
+						drifts = ToRunners(current.Drift.Predict(ValueMarket.CreateDriftMatrix(matrix, offsets, Enumerable.Range(0, offsets.Length).ToArray()), ValueHistory.Columns.Length + 1));
+					}
+					var predictions = CalculatePrediction(details, scores, drifts, AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} のスコアを計算しました。");
 
@@ -176,7 +207,7 @@ namespace Netkeiba.Models
 		}
 
 		// 名前付き Mutex はスレッド所有で await を跨げず、ファイルロックはプロセスが落ちても OS が解放する
-		private static async Task<FileStream> LockPredictAsync()
+		public static async Task<FileStream> LockPredictAsync()
 		{
 			while (true)
 			{
@@ -201,15 +232,16 @@ namespace Netkeiba.Models
 
 		/// <summary>割安度モデルの出力から全馬の予想を馬番順に返す。単勝の無い馬の値は欠損にする</summary>
 		/// <param name="scores">GetRunners(details) の順の、割安度モデルの出力（市場の勝率の対数オッズに足す値）</param>
+		/// <param name="drifts">GetRunners(details) の順の、予想した確定までの変化 log(確定の勝率 ÷ 今回の市場の勝率)</param>
 		/// <param name="line">割安買いの線</param>
 		/// <param name="outRateLine">圏外の線</param>
 		/// <param name="overpricedLine">割高の線</param>
-		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores, double line, double outRateLine, double overpricedLine)
+		public static IEnumerable<RacePrediction> CalculatePrediction(RaceDetail[] details, double[] scores, double[] drifts, double line, double outRateLine, double overpricedLine)
 		{
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
 			var probs = market.Select((p, i) => 1 / (1 + Math.Exp(-(RacePredictionExtension.Logit(p) + scores[i])))).ToArray();
-			var values = probs.Select((p, i) => p / market[i]).ToArray();
+			var values = probs.Select((p, i) => p / (market[i] * Math.Exp(drifts[i]))).ToArray();
 			var sum = probs.Sum();
 			var p1 = probs.Select(p => p / sum).ToArray();
 			var (p2, p3) = RacePredictionExtension.Harville(p1);

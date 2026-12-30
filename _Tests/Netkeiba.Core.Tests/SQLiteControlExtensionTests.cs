@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Netkeiba.Models;
 using NUnit.Framework;
 using TBird.DB;
 using TBird.DB.SQLite;
@@ -81,16 +82,43 @@ namespace Netkeiba.Core.Tests
 		}
 
 		[Test]
-		public async Task GetWinOddsUsesOnlyLatestAcquisition()
+		public async Task GetRaceOddsUsesOnlyLatestAcquisition()
 		{
-			using (var conn = CreateDatabase("win-odds"))
+			using (var conn = CreateDatabase("race-odds"))
 			{
-				await conn.InsertOddsAsync("r1", [(1, 3f, 0f, 0f), (2, 4f, 0f, 0f)], new DateTime(2024, 1, 13, 9, 0, 0));
-				await conn.InsertOddsAsync("r1", [(1, 2.5f, 0f, 0f)], new DateTime(2024, 1, 13, 10, 0, 0));
+				await conn.InsertOddsAsync("r1", [(1, 3f, 1.5f, 2f), (2, 4f, 0f, 0f)], new DateTime(2024, 1, 13, 9, 0, 0));
+				await conn.InsertOddsAsync("r1", [(1, 2.5f, 1.2f, 0f)], new DateTime(2024, 1, 13, 10, 0, 0));
 
-				var odds = await conn.GetWinOddsAsync();
+				var odds = await conn.GetRaceOddsAsync();
 
-				Assert.That(odds, Is.EquivalentTo(new Dictionary<(string, int), double> { [("r1", 1)] = 2.5 }));
+				Assert.That(odds.Keys, Is.EqualTo(new[] { "r1" }));
+				Assert.That(odds["r1"][(RaceOdds.Now, 1)], Is.EqualTo(new Dictionary<int, (double, double)> { [1] = (2.5, double.NaN) }));
+				Assert.That(odds["r1"][(RaceOdds.Now, 2)], Is.EqualTo(new Dictionary<int, (double, double)> { [1] = (1.2, double.NaN) }));
+			}
+		}
+
+		[Test]
+		public async Task OddsPointsAreReplacedAndReadBack()
+		{
+			using (var conn = CreateDatabase("odds-points"))
+			{
+				var now = new DateTime(2024, 1, 13, 10, 0, 0);
+				await conn.InsertOddsAsync("r1", [(1, 2.5f, 1.2f, 1.5f)], now);
+				await conn.InsertOddsPointAsync("r1", 60, 1, new() { ["01"] = ["9.9", "", "1"] }, now);
+				await conn.InsertOddsPointAsync("r1", 60, 1, new() { ["01"] = ["3.0", "", "1"] }, now);
+				await conn.InsertOddsPointAsync("r1", 60, 1, [], now);
+				await conn.InsertOddsPointAsync("r1", RaceOdds.Now, 4, new() { ["0102"] = ["1,234.5", "", "1"] }, now);
+				// 予想していないレースは t_odds に行が無く、学習に使えない
+				await conn.InsertOddsPointAsync("r2", 60, 1, new() { ["01"] = ["4.0", "", "1"] }, now);
+
+				var odds = await conn.GetRaceOddsAsync();
+				var points = await conn.GetOddsPointsAsync("r1");
+
+				Assert.That(odds.Keys, Is.EqualTo(new[] { "r1" }));
+				Assert.That(odds["r1"].Get(60, 1, 1).Low, Is.EqualTo(3));
+				Assert.That(odds["r1"].Get(RaceOdds.Now, 4, 102).Low, Is.EqualTo(1234.5));
+				Assert.That(points.Keys, Is.EqualTo(new[] { (60, 1) }));
+				Assert.That(points.Get(60, 1, 1).Low, Is.EqualTo(3));
 			}
 		}
 

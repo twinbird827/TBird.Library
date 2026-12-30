@@ -8,7 +8,7 @@ using TBird.Core;
 namespace Netkeiba.Models
 {
 	/// <summary>割安度モデルの特徴量を、過去の走を開催日順に流しながら作る。学習と予想の両方がここを通る</summary>
-	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）、docs/research/netkeiba-value-hype.md（急変）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
+	/// <remarks>式は docs/research/netkeiba-outrate.md 8 節（48 列）と plan-netkeiba-value-model（期待との差）、docs/research/netkeiba-value-hype.md（急変）、ValueMarket（発走前の市場）。列の順は LightGBM の feature_fraction の結果を変えるので並べ替えない</remarks>
 	public class ValueHistory
 	{
 		/// <summary>予想時の DB が持つのは金曜の weekly までの結果なので、学習でも直前の走を同じだけ見ない</summary>
@@ -117,6 +117,7 @@ namespace Netkeiba.Models
 			.. Entities.SelectMany(e => Kinds.Take(EntityKinds).Select(k => $"差_{e.Name}_{k}")),
 			.. ConditionNames.Select(c => $"差_条件_{c}"),
 			"急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位",
+			.. ValueMarket.Columns,
 		];
 
 		private static readonly int[] ConditionIndexes = ConditionNames.Select(x => Array.IndexOf(Columns, x)).ToArray();
@@ -505,6 +506,7 @@ namespace Netkeiba.Models
 			var ranks = GetRanks(horses);
 			var changes = GetPopularity(race.Targets.Select(x => x.Market)).Select((x, i) => pasts[i].GetChanges(x)).ToArray();
 			var changeRanks = GetRanks(changes);
+			var markets = ValueMarket.GetValues(race);
 
 			return race.Targets.Select((run, i) =>
 			{
@@ -530,6 +532,7 @@ namespace Netkeiba.Models
 				}
 				values.AddRange(changes[i].Select(x => (float)x));
 				values.AddRange(changeRanks.Select(x => (float)x[i]));
+				values.AddRange(markets[i].Select(x => (float)x));
 				return values.ToArray();
 			}).ToArray();
 		}
@@ -548,7 +551,7 @@ namespace Netkeiba.Models
 		}
 
 		/// <summary>期待との差の順位: 同値を平均順位にした順位 ÷ 有効数。有効値 1 でも値を出す</summary>
-		private static double GetPercentile(double value, double[] values) => double.IsNaN(value)
+		internal static double GetPercentile(double value, double[] values) => double.IsNaN(value)
 			? double.NaN
 			: (values.Count(x => x < value) + (values.Count(x => x == value) + 1) / 2d) / values.Count(x => !double.IsNaN(x));
 

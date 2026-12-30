@@ -81,18 +81,31 @@ namespace Netkeiba.Core.Tests
 			// 学習側の対象レースの単勝は確定オッズなので、発走前オッズと違う値にする
 			ValueRace Target(Func<int, double> odds) => CreateRace("r3", "2020/06/12", "O-", odds, "h1", "n2", "n3", "n4", "n5");
 			ValueRace[] races = [.. CreateRaces().Take(3), Target(i => 10 - i)];
-			var trained = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, Enumerable.Range(0, 5).ToDictionary(i => ("r3", i + 1), i => 2.0 + i)).Matrix;
+			var odds = CreateOdds(2, 3, 4, 5, 6);
+			odds[(RaceOdds.Now, 2)] = Enumerable.Range(1, 5).ToDictionary(x => x, x => (x + 0.1, x + 0.5));
+			odds[(RaceOdds.Now, 4)] = Enumerable.Range(2, 4).ToDictionary(x => 100 + x, x => (x * 3.5, double.NaN));
+			foreach (var minutes in ValueMarket.Points)
+			{
+				odds[(minutes, 1)] = Enumerable.Range(1, 5).ToDictionary(x => x, x => (minutes - x * 2.0, double.NaN));
+				odds[(minutes, 2)] = Enumerable.Range(1, 5).ToDictionary(x => x, x => (minutes / 10.0 + x, minutes / 5.0 + x));
+			}
+			var trained = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, new() { ["r3"] = odds }).Matrix;
 
-			var predicted = new ValueHistory(CreateRaces().Take(3), 0).GetFeatures(Target(i => 2 + i));
+			var target = Target(i => 2 + i);
+			target.Odds = odds;
+			var predicted = new ValueHistory(CreateRaces().Take(3), 0).GetFeatures(target);
 
 			Assert.That(predicted.SelectMany(x => x), Is.EqualTo(trained));
-			Assert.That(predicted.Select(x => x[Array.IndexOf(ValueHistory.Columns, "急変_前走")]), Has.Some.Not.NaN);
+			foreach (var column in ValueMarket.Columns.Append("急変_前走"))
+			{
+				Assert.That(predicted.Select(x => x[Array.IndexOf(ValueHistory.Columns, column)]), Has.Some.Not.NaN, column);
+			}
 		}
 
 		[Test]
 		public void PopularityChangesMatchHandCalculation()
 		{
-			Assert.That(ValueHistory.Columns[^4..], Is.EqualTo(new[] { "急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位" }));
+			Assert.That(ValueHistory.Columns[^25..^21], Is.EqualTo(new[] { "急変_前走", "急変_近5走", "急変_前走_順位", "急変_近5走_順位" }));
 
 			double Odds(int day, int i) => day == 5 && i == 4 ? double.NaN : day + 1.2 + i * 1.5;
 			var races = Enumerable.Range(1, 7)
@@ -132,9 +145,9 @@ namespace Netkeiba.Core.Tests
 		public void TrainingUsesOnlyRacesWithOddsForAllHorses()
 		{
 			var races = CreateRaces();
-			var odds = races.SelectMany(x => x.Targets).ToDictionary(x => (x.Race.RaceId, x.Umaban), _ => 5.0);
-			odds.Remove(("r2", 3));
-			odds[("r2b", 3)] = 0;
+			var odds = races.ToDictionary(x => x.RaceId, _ => CreateOdds(5, 5, 5, 5, 5));
+			odds["r2"][(RaceOdds.Now, 1)].Remove(3);
+			odds["r2b"] = CreateOdds(5, 5, double.NaN, 5, 5);
 
 			var data = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, odds);
 
@@ -175,7 +188,7 @@ namespace Netkeiba.Core.Tests
 		{
 			var first = Race("r1", "2010/01/01", "h1", "h2", "h3", "h4", "h5");
 			var races = CreateRaces2009().Append(first).ToArray();
-			var odds = races.SelectMany(x => x.Targets).ToDictionary(x => (x.Race.RaceId, x.Umaban), _ => 5.0);
+			var odds = races.ToDictionary(x => x.RaceId, _ => CreateOdds(5, 5, 5, 5, 5));
 
 			var data = STEP3Trainer.CreateData(new ValueHistory(races, 0), races, odds);
 
@@ -207,10 +220,16 @@ namespace Netkeiba.Core.Tests
 		/// <summary>最後のレースを、発走前オッズ odds（馬番順）で学習データにしたときの急変の 4 列</summary>
 		private static double[] GetChanges(ValueRace[] races, int gap, double[] odds, string horse)
 		{
-			var data = STEP3Trainer.CreateData(new ValueHistory(races, gap), races, odds.Select((x, i) => (x, i)).ToDictionary(x => (races[^1].RaceId, x.i + 1), x => x.x));
-			var end = (Array.FindIndex(data.Rows, x => x.Horse == horse) + 1) * ValueHistory.Columns.Length;
-			return data.Matrix[(end - 4)..end].Select(x => (double)x).ToArray();
+			var data = STEP3Trainer.CreateData(new ValueHistory(races, gap), races, new() { [races[^1].RaceId] = CreateOdds(odds) });
+			var start = Array.FindIndex(data.Rows, x => x.Horse == horse) * ValueHistory.Columns.Length + Array.IndexOf(ValueHistory.Columns, "急変_前走");
+			return data.Matrix[start..(start + 4)].Select(x => (double)x).ToArray();
 		}
+
+		/// <param name="win">馬番順の単勝</param>
+		private static RaceOdds CreateOdds(params double[] win) => new()
+		{
+			[(RaceOdds.Now, 1)] = win.Select((x, i) => (x, i)).ToDictionary(x => x.i + 1, x => (x.x, double.NaN)),
+		};
 
 		/// <summary>log(勝率) − レース内の平均。勝率の合計を 1 にする割り算は、平均を引くと消える</summary>
 		private static double GetPopularity(double power, double[] odds, int i) => -power * (Math.Log(odds[i]) - odds.Average(Math.Log));

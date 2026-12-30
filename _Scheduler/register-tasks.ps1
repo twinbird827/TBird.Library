@@ -22,11 +22,11 @@ $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoi
 
 $tasks = @(
     @{ Name = "Netkeiba weekly";  Argument = "weekly";  Trigger = (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Friday -At "20:00") },
-    @{ Name = "Netkeiba raceday"; Argument = "raceday"; Trigger = (New-ScheduledTaskTrigger -Daily -At "09:00") }
+    @{ Name = "Netkeiba raceday"; Argument = "raceday"; Trigger = (New-ScheduledTaskTrigger -Daily -At "08:00") }
 )
 
 foreach ($task in $tasks) {
     $action = New-ScheduledTaskAction -Execute $exe -Argument $task.Argument -WorkingDirectory $schedulerDir
-    Register-ScheduledTask -TaskName $task.Name -Action $action -Trigger $task.Trigger -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskPath "\TBird\" -TaskName $task.Name -Action $action -Trigger $task.Trigger -Settings $settings -Force | Out-Null
     Write-Host "Registered: $($task.Name) -> $exe $($task.Argument)"
 }

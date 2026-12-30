@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Netkeiba;
 using NUnit.Framework;
 
@@ -16,6 +17,26 @@ namespace Netkeiba.Core.Tests
 			Assert.That(odds.Keys, Is.EquivalentTo(new[] { "01", "02" }));
 			Assert.That(odds["01"][0], Is.EqualTo("6.7"));
 			Assert.That(odds["01"][1], Is.EqualTo("9.1"));
+		}
+
+		[Test]
+		public void NumbersAreReadAndScratchedHorsesAreMissing()
+		{
+			var odds = NetkeibaGetter.ParseNumbers(new()
+			{
+				["02"] = ["6.7", "9.1", "11"],
+				["03"] = ["取消", "", ""],
+				["04"] = ["0.0", "0.0", "0"],
+				["0116"] = ["1,234.5", "", "12"],
+			});
+
+			Assert.That(odds, Is.EqualTo(new Dictionary<int, (double, double)>
+			{
+				[2] = (6.7, 9.1),
+				[3] = (double.NaN, double.NaN),
+				[4] = (double.NaN, double.NaN),
+				[116] = (1234.5, double.NaN),
+			}));
 		}
 	}
 }

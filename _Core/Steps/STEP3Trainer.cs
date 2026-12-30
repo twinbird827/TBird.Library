@@ -31,7 +31,7 @@ namespace Netkeiba
 
 				MessageService.Debug("学習に使うレースを読み込みます。");
 				var races = await conn.GetValueRacesAsync(DateTime.Now);
-				var odds = await conn.GetWinOddsAsync();
+				var odds = await conn.GetRaceOddsAsync();
 
 				MessageService.Debug("特徴量を作成します。");
 				var history = new ValueHistory(races, ValueHistory.DefaultGapDays);
@@ -41,8 +41,9 @@ namespace Netkeiba
 				var validFrom = data.Rows[^1].Race.Date.AddYears(-1);
 				var (model, gain, iterations) = Fit(data, data.Rows.Count(x => x.Race.Date <= validFrom), data.Rows.Length);
 				using (model)
+				using (var drift = FitDrift(data, data.Rows.Length))
 				{
-					new ValueModel { Model = model.Text, Columns = ValueHistory.Columns, Edges = history.Edges, Regressions = history.Regressions }.Save();
+					new ValueModel { Model = model.Text, Drift = drift.Text, Columns = ValueHistory.Columns, Edges = history.Edges, Regressions = history.Regressions }.Save();
 				}
 
 				MessageService.Debug($"学習行 {data.Rows.Length}\t反復数 {iterations}\t市場比の改善 {gain:F2}\tモデルを保存しました: {ValueModel.FilePath}");
@@ -61,13 +62,15 @@ namespace Netkeiba
 		}
 
 		/// <summary>全頭に発走前の単勝がある 5 頭以上のレースから、学習に使う行を作る</summary>
-		public static TrainingData CreateData(ValueHistory history, ValueRace[] races, Dictionary<(string RaceId, int Umaban), double> odds)
+		public static TrainingData CreateData(ValueHistory history, ValueRace[] races, Dictionary<string, RaceOdds> odds)
 		{
 			var rows = new List<ValueRun>();
 			foreach (var race in races.Where(x => Start <= x.Date && MinHorses <= x.Targets.Length).OrderBy(x => x.Date).ThenBy(x => x.RaceId, StringComparer.Ordinal))
 			{
-				var values = race.Targets.Select(x => odds.GetValueOrDefault((race.RaceId, x.Umaban))).ToArray();
-				if (values.Any(x => x <= 0)) continue;
+				if (!odds.TryGetValue(race.RaceId, out var raceOdds)) continue;
+				var values = race.Targets.Select(x => raceOdds.Get(RaceOdds.Now, 1, x.Umaban).Low).ToArray();
+				if (values.Any(double.IsNaN)) continue;
+				race.Odds = raceOdds;
 				race.Targets.Zip(ValueHistory.GetMarket(values)).ForEach(x => x.First.Market = x.Second);
 				rows.AddRange(race.Targets);
 			}
@@ -86,6 +89,18 @@ namespace Netkeiba
 				var gain = GetGain(data, tuned, validStart, end);
 				return (LightGbmModel.Train(Parameters, iterations, data.Slice(0, end)).Model, gain, iterations);
 			}
+		}
+
+		/// <summary>発走 10 分前から確定までの変化 log(確定の勝率 ÷ 今回の市場の勝率) の回帰を、[0, end) で学習する</summary>
+		/// <remarks>反復数は固定する（2016〜2026 年のどの年も、早期終了がほぼ上限の 1,000 回になった）</remarks>
+		public static LightGbmModel FitDrift(TrainingData data, int end)
+		{
+			var sums = data.Rows.Take(end).Select(x => x.Race).Distinct().ToDictionary(x => x, x => x.Targets.Sum(t => 1 / t.Odds));
+			// 確定オッズが 1 頭でも欠けたレースは、合計が NaN になって全頭が除かれる
+			var drifts = data.Rows.Take(end).Select(x => (float)Math.Log(1 / x.Odds / sums[x.Race] / x.Market)).ToArray();
+			var rows = Enumerable.Range(0, end).Where(i => !float.IsNaN(drifts[i])).ToArray();
+			var matrix = ValueMarket.CreateDriftMatrix(data.Matrix, data.Offsets, rows);
+			return LightGbmModel.Train(Parameters.Replace("objective=binary", "objective=regression"), MaxIterations, new(matrix, rows.Select(i => drifts[i]).ToArray())).Model;
 		}
 
 		/// <summary>[start, end) の行での、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</summary>

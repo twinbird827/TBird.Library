@@ -15,6 +15,9 @@ namespace Netkeiba.Models
 		/// <summary>LightGBM のモデル文字列</summary>
 		public string Model { get; set; } = string.Empty;
 
+		/// <summary>発走 10 分前から確定までの市場の勝率の変化を当てる回帰のモデル文字列</summary>
+		public string Drift { get; set; } = string.Empty;
+
 		public string[] Columns { get; set; } = [];
 
 		/// <summary>条件の列ごとの区切り。値の種類が少なく区切らない列は null</summary>
