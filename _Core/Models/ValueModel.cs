@@ -12,8 +12,8 @@ namespace Netkeiba.Models
 	{
 		public static string FilePath { get; } = PathSetting.GetPath(@"model\Value.json");
 
-		/// <summary>LightGBM のモデル文字列</summary>
-		public string Model { get; set; } = string.Empty;
+		/// <summary>seed だけを変えた勝率のモデルの文字列</summary>
+		public string[] Models { get; set; } = [];
 
 		/// <summary>発走 10 分前から確定までの市場の勝率の変化を当てる回帰のモデル文字列</summary>
 		public string Drift { get; set; } = string.Empty;
@@ -39,8 +39,14 @@ namespace Netkeiba.Models
 		{
 			if (!File.Exists(FilePath)) throw new InvalidOperationException($"モデルがありません: {FilePath}");
 
-			var model = JsonSerializer.Deserialize<ValueModel>(File.ReadAllBytes(FilePath)).NotNull();
-			if (!model.Columns.SequenceEqual(ValueHistory.Columns)) throw new InvalidOperationException("モデルの特徴量が今のプログラムと違います。STEP3 をやり直してください。");
+			return Parse(File.ReadAllBytes(FilePath));
+		}
+
+		/// <summary>保存した JSON を読み、今のプログラムで使えないモデルなら例外を投げる</summary>
+		public static ValueModel Parse(byte[] json)
+		{
+			var model = JsonSerializer.Deserialize<ValueModel>(json).NotNull();
+			if (model.Models.Length == 0 || !model.Columns.SequenceEqual(ValueHistory.Columns)) throw new InvalidOperationException("モデルの形か特徴量が今のプログラムと違います。STEP3 をやり直してください。");
 			return model;
 		}
 

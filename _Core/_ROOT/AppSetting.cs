@@ -48,7 +48,7 @@ namespace Netkeiba
 		private string _DiscordWebhookUrl = string.Empty;
 
 		/// <summary>割安買いの線（割安度 1 位がこの値以上のレースだけ買う）</summary>
-		/// <remarks>1.30 は 2020〜2022 年の全馬の割安度の上位約 13%（学習の seed は 1）。seed や特徴量を変えると割安度の分布が変わるので、線を見直す</remarks>
+		/// <remarks>1.30 は 2020〜2022 年の全馬の割安度の上位約 13%（seed 1 の 1 本で決めた値。seed 1〜3 の 3 本の平均で引き直しても 1.294）。モデルの本数や seed、特徴量を変えると割安度の分布が変わるので、線を見直す</remarks>
 		public double ValueLine
 		{
 			get => GetProperty(_ValueLine);
@@ -66,7 +66,7 @@ namespace Netkeiba
 		private double _OutRateLine = 0.95;
 
 		/// <summary>割高の線（割安度がこの値を下回る馬をグレーにする）</summary>
-		/// <remarks>0.87 は 2020〜2022 年の全馬の割安度の下から約 1/3 の境目（学習の seed は 1）。seed や特徴量を変えると割安度の分布が変わるので、線を見直す</remarks>
+		/// <remarks>0.87 は 2020〜2022 年の全馬の割安度の下から約 1/3 の境目（seed 1 の 1 本で決めた値。seed 1〜3 の 3 本の平均で引き直しても 0.875）。モデルの本数や seed、特徴量を変えると割安度の分布が変わるので、線を見直す</remarks>
 		public double OverpricedLine
 		{
 			get => GetProperty(_OverpricedLine);

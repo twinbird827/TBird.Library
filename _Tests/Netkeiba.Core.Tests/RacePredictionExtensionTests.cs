@@ -34,6 +34,12 @@ namespace Netkeiba.Core.Tests
 			Assert.That(new[] { p1.Sum(), p2.Sum(), p3.Sum() }, Is.All.EqualTo(1d).Within(1e-6));
 		}
 
+		[Test]
+		public void AverageScoresAveragesEachRow()
+		{
+			Assert.That(RacePredictionExtension.AverageScores([[1, 10], [2, 20], [6, -60]]), Is.EqualTo(new[] { 3d, -10d }).Within(1e-12));
+		}
+
 		private static IEnumerable<int[]> Permutations(int[] items) => items.Length <= 1
 			? new[] { items }
 			: items.SelectMany(x => Permutations(items.Where(y => y != x).ToArray()).Select(rest => rest.Prepend(x).ToArray()));

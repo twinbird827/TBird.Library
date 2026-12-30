@@ -21,6 +21,12 @@ namespace Netkeiba.Models
 			return Math.Log(p / (1 - p));
 		}
 
+		/// <summary>モデルごとの出力から、行ごとの平均を返す</summary>
+		public static double[] AverageScores(double[][] scores)
+		{
+			return Enumerable.Range(0, scores[0].Length).Select(i => scores.Average(x => x[i])).ToArray();
+		}
+
 		/// <summary>1 着確率 p1 から Harville 式（q2 = q3 = p1）で 2 着確率 P2・3 着確率 P3 を返す</summary>
 		/// <remarks>O(頭数²) 形: c(j) = p1(j)/(1−p1(j))、P2(i) = p1(i)·(Σc − c(i))、b(j,k) = c(j)·p1(k)/(1−p1(j)−p1(k))、P3(i) = p1(i)·(Σb − Σ_k b(i,k) − Σ_j b(j,i))</remarks>
 		public static (double[] P2, double[] P3) Harville(double[] p1)
