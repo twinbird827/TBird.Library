@@ -39,14 +39,13 @@ namespace Netkeiba
 				if (data.Rows.Length == 0) throw new InvalidOperationException("発走前オッズのあるレースがありません。");
 
 				var validFrom = data.Rows[^1].Race.Date.AddYears(-1);
-				var (model, gain, iterations) = Fit(data, data.Rows.Count(x => x.Race.Date <= validFrom), data.Rows.Length);
-				using (model)
+				var (models, gain, iterations) = Fit(data, data.Rows.Count(x => x.Race.Date <= validFrom), data.Rows.Length);
 				using (var drift = FitDrift(data, data.Rows.Length))
 				{
-					new ValueModel { Model = model.Text, Drift = drift.Text, Columns = ValueHistory.Columns, Edges = history.Edges, Regressions = history.Regressions }.Save();
+					new ValueModel { Models = models, Drift = drift.Text, Columns = ValueHistory.Columns, Edges = history.Edges, Regressions = history.Regressions }.Save();
 				}
 
-				MessageService.Debug($"学習行 {data.Rows.Length}\t反復数 {iterations}\t市場比の改善 {gain:F2}\tモデルを保存しました: {ValueModel.FilePath}");
+				MessageService.Debug($"学習行 {data.Rows.Length}\t反復数 {string.Join(", ", iterations)}\t市場比の改善 {gain:F2}\tモデルを保存しました: {ValueModel.FilePath}");
 				return gain;
 			}
 		}
@@ -79,16 +78,27 @@ namespace Netkeiba
 			return new(runs, history.CreateMatrix(runs), runs.Select(x => x.Finish == 1 ? 1f : 0f).ToArray(), runs.Select(x => RacePredictionExtension.Logit(x.Market)).ToArray());
 		}
 
-		/// <summary>[0, validStart) で学習し [validStart, end) の損失で反復数を決め、[0, end) で学習し直す</summary>
-		public static (LightGbmModel Model, double Gain, int Iterations) Fit(TrainingData data, int validStart, int end)
+		/// <summary>seed 1〜3 のそれぞれで、[0, validStart) で学習し [validStart, end) の損失で反復数を決め、[0, end) で学習し直す</summary>
+		/// <returns>3 本のモデル文字列、3 本の出力を平均した予想の改善（GetGain）、3 本の反復数</returns>
+		public static (string[] Models, double Gain, int[] Iterations) Fit(TrainingData data, int validStart, int end)
 		{
-			var valid = data.Slice(validStart, end);
-			var (tuned, iterations) = LightGbmModel.Train(Parameters, MaxIterations, data.Slice(0, validStart), valid);
-			using (tuned)
+			var models = new List<string>();
+			var scores = new List<double[]>();
+			var iterations = new List<int>();
+			for (var seed = 1; seed <= 3; seed++)
 			{
-				var gain = GetGain(data, tuned, validStart, end);
-				return (LightGbmModel.Train(Parameters, iterations, data.Slice(0, end)).Model, gain, iterations);
+				var parameters = Parameters.Replace("seed=1", $"seed={seed}");
+				var valid = data.Slice(validStart, end);
+				var (tuned, best) = LightGbmModel.Train(parameters, MaxIterations, data.Slice(0, validStart), valid);
+				using (tuned)
+				{
+					scores.Add(tuned.Predict(valid.Data, ValueHistory.Columns.Length));
+				}
+				using var model = LightGbmModel.Train(parameters, best, data.Slice(0, end)).Model;
+				models.Add(model.Text);
+				iterations.Add(best);
 			}
+			return (models.ToArray(), GetGain(data, RacePredictionExtension.AverageScores(scores.ToArray()), validStart), iterations.ToArray());
 		}
 
 		/// <summary>発走 10 分前から確定までの変化 log(確定の勝率 ÷ 今回の市場の勝率) の回帰を、[0, end) で学習する</summary>
@@ -103,12 +113,11 @@ namespace Netkeiba
 			return LightGbmModel.Train(Parameters.Replace("objective=binary", "objective=regression"), MaxIterations, new(matrix, rows.Select(i => drifts[i]).ToArray())).Model;
 		}
 
-		/// <summary>[start, end) の行での、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</summary>
-		public static double GetGain(TrainingData data, LightGbmModel model, int start, int end)
+		/// <summary>start 行目からの出力 scores の、市場だけの予想からの対数損失の改善（1 頭あたり × 1e4）</summary>
+		public static double GetGain(TrainingData data, double[] scores, int start)
 		{
 			static double Loss(float label, double z) => Math.Log(1 + Math.Exp(z)) - label * z;
 
-			var scores = model.Predict(data.Slice(start, end).Data, ValueHistory.Columns.Length);
 			return scores.Select((x, i) => Loss(data.Labels[start + i], data.Offsets[start + i]) - Loss(data.Labels[start + i], data.Offsets[start + i] + x)).Average() * 1e4;
 		}
 	}

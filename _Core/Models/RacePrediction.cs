@@ -48,7 +48,7 @@ namespace Netkeiba.Models
 		public string Name { get; set; } = string.Empty;
 
 		// モデルと、そのモデルの区切り・回帰で作った集計は組で差し替える
-		private static (LightGbmModel Model, LightGbmModel Drift, ValueHistory History)? _current;
+		private static (LightGbmModel[] Models, LightGbmModel Drift, ValueHistory History)? _current;
 
 		/// <summary>モデルを読み、開催日 date のレースを予想するための過去の走を集計する</summary>
 		public static async Task InitializeAsync(SQLiteControl conn, DateTime date)
@@ -61,7 +61,7 @@ namespace Netkeiba.Models
 			{
 				var model = ValueModel.Load();
 				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
-				return (new LightGbmModel(model.Model), new LightGbmModel(model.Drift), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
+				return (model.Models.Select(x => new LightGbmModel(x)).ToArray(), new LightGbmModel(model.Drift), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
 			});
 			await PreviousDataSets.Initialize(conn, date.AddDays(-ValueHistory.DefaultGapDays));
 			_current = current;
@@ -148,7 +148,7 @@ namespace Netkeiba.Models
 						return runners.Select(x => horses[x.Horse]).ToArray();
 					}
 					var matrix = rows.SelectMany(x => x).ToArray();
-					var scores = ToRunners(current.Model.Predict(matrix, ValueHistory.Columns.Length));
+					var scores = ToRunners(RacePredictionExtension.AverageScores(current.Models.Select(x => x.Predict(matrix, ValueHistory.Columns.Length)).ToArray()));
 					// 発走後のオッズはもう確定しているので、これから売れる分を割り引かない
 					var drifts = new double[runners.Length];
 					if (isBeforeStart)
