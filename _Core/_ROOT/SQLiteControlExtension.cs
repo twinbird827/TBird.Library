@@ -518,8 +518,9 @@ WHERE  1 = 1
 
 		public static async IAsyncEnumerable<(Race Race, RaceDetail[] Details)> GetRaceDetailsGroupedAsync(this SQLiteControl conn, DateTime date)
 		{
+			// 予想中のﾚｰｽは着順 0 で一時的に入っている
 			var sql = $@"{GetRaceDetailSql()}
-AND CAST(h.障害 AS INTEGER) = 0 AND h.開催日 < ?
+AND CAST(h.障害 AS INTEGER) = 0 AND h.開催日 < ? AND CAST(d.着順 AS REAL) > 0
 ORDER BY h.開催日 ASC, h.ﾚｰｽID ASC, d.馬番 ASC
 ";
 			var parameters = new[]

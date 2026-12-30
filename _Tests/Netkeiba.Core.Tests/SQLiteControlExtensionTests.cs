@@ -82,25 +82,30 @@ namespace Netkeiba.Core.Tests
 		}
 
 		[Test]
-		public async Task UnfinishedRacesAreExcludedFromRacesAndTrackDistance()
+		public async Task UnfinishedRacesAreExcludedFromRacesTrackDistanceAndHistory()
 		{
 			using (var conn = CreateDatabase("unfinished-races"))
 			{
 				await conn.CreateOrig();
+				await conn.CreateOikiri();
+				await conn.ExecuteNonQueryAsync("INSERT INTO t_uma (馬ID, 生年月日) VALUES ('h1', '2020/03/01')");
 
 				foreach (var (raceid, rank, agari, time) in new[] { ("finished", "1", "33", "95"), ("unfinished", "0", "40", "120") })
 				{
 					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_h (ﾚｰｽID, ﾚｰｽ名, 開催場所, 馬場, 馬場状態, 距離, ﾗﾝｸ1, 優勝賞金, 開催日, 頭数, 障害) VALUES ('{raceid}', 'r', '東京', '芝', '良', '1600', 'G1古', '100', '2024/01/06', '1', '0')");
-					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_d (ﾚｰｽID, 馬番, 着順, 上り, ﾀｲﾑ変換) VALUES ('{raceid}', '1', '{rank}', '{agari}', '{time}')");
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_d (ﾚｰｽID, 馬番, 馬ID, 着順, 上り, ﾀｲﾑ変換) VALUES ('{raceid}', '1', 'h1', '{rank}', '{agari}', '{time}')");
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_oikiri (ﾚｰｽID, 馬ID) VALUES ('{raceid}', 'h1')");
 				}
 
 				var races = await conn.GetRaceAsync().ToArrayAsync();
 				var rows = await conn.GetTrackDistanceAsync().ToArrayAsync();
+				var history = await conn.GetRaceDetailsGroupedAsync(new DateTime(2024, 1, 13)).ToArrayAsync();
 
 				Assert.Multiple(() =>
 				{
 					Assert.That(races.Select(x => x.RaceId), Is.EqualTo(new[] { "finished" }));
 					Assert.That(rows.Select(x => (x.Time, x.LastThreeFurlongs)), Is.EqualTo(new[] { (95f, 33f) }));
+					Assert.That(history.Select(x => x.Race.RaceId), Is.EqualTo(new[] { "finished" }));
 				});
 			}
 		}
