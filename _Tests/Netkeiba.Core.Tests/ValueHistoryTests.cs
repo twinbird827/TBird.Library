@@ -57,6 +57,52 @@ namespace Netkeiba.Core.Tests
 			Assert.That(values[Array.IndexOf(ValueHistory.Columns, "差_生産者×距離_1着")], Is.EqualTo(Math.Log((1 + 20) / (0.4 + 20))).Within(1e-6));
 		}
 
+		// 5 月の h1 の勝ちは、6 月の集計に入らない
+		[Test]
+		public void SeasonIsCountedByMonthAndGender()
+		{
+			float[] genders = [0, 1, 1, 1, 0.5f];
+			double[] GetValues(Func<int, float> gender, string column)
+			{
+				var target = SetFeature(Race("t", "2020/06/20", "h1", "n2", "n3", "n4", "n5"), "Gender", gender);
+				ValueRace[] races =
+				[
+					SetFeature(Race("a1", "2020/05/20", "h1", "x2", "x3", "x4", "x5"), "Gender", i => genders[i]),
+					SetFeature(Race("a2", "2020/06/01", "h1", "y2", "y3", "y4", "y5"), "Gender", i => genders[i]),
+					target,
+				];
+				return GetRows(races, 0, target.Targets, column, 1).Select(x => x[0]).ToArray();
+			}
+
+			var (mare, male, gelding) = (Math.Log(21 / 20.2), Math.Log(20 / 20.6), Math.Log(20 / 20.2));
+			Assert.That(GetValues(i => genders[i], "差_月×性_1着"), Is.EqualTo(new[] { mare, male, male, male, gelding }).Within(1e-6));
+			Assert.That(GetValues(i => genders[i], "Month"), Is.All.EqualTo(6));
+			Assert.That(GetValues(i => genders[i], "MareOnly"), Is.All.EqualTo(0));
+			Assert.That(GetValues(_ => 0, "MareOnly"), Is.All.EqualTo(1));
+		}
+
+		// h1 に先着したのは k1 だけ。k1 の次の次の走（6/12）は数えない
+		[TestCase(3, new[] { 0.25, 1, 1, 0.125, 1, 2 })]
+		[TestCase(0, new[] { 0.25, 1, 1, 1.25 / 3, 2d / 3, 3 })]
+		[TestCase(10, new[] { double.NaN, double.NaN, 0, double.NaN, double.NaN, 0 })]
+		public void RivalNextUsesOnlyVisibleNextRun(int gap, double[] expected)
+		{
+			var target = Race("t", "2020/06/20", "h1", "new", "n3", "n4", "n5");
+			ValueRace[] races =
+			[
+				Race("a1", "2020/06/01", "k1", "h1", "k3", "k4", "k5"),
+				Race("a2", "2020/06/10", "k3", "k1", "x3", "x4", "x5"),
+				Race("a3", "2020/06/12", "y1", "y2", "y3", "y4", "k1"),
+				Race("a4", "2020/06/17", "z1", "z2", "z3", "z4", "k4"),
+				target,
+			];
+
+			var rows = GetRows(races, gap, target.Targets[..2], "BeatenByNextPos", 6);
+
+			Assert.That(rows[0], Is.EqualTo(expected).Within(1e-6));
+			Assert.That(rows[1], Is.All.NaN);
+		}
+
 		// 48 列の順位は (小さい数 + 同値数 / 2) ÷ 有効数、期待との差の順位は平均順位 ÷ 有効数
 		[Test]
 		public void TwoKindsOfRankTreatTiesDifferently()
@@ -236,6 +282,14 @@ namespace Netkeiba.Core.Tests
 			var races = CreateRaces();
 			var run = races.Single(x => x.RaceId == raceid).Targets.Single(x => x.Horse == horse);
 			return new ValueHistory(races, gap).CreateMatrix([run])[Array.IndexOf(ValueHistory.Columns, column)];
+		}
+
+		/// <summary>runs の順の、column から count 列の値</summary>
+		private static double[][] GetRows(ValueRace[] races, int gap, ValueRun[] runs, string column, int count)
+		{
+			var matrix = new ValueHistory(races, gap).CreateMatrix(runs);
+			var start = Array.IndexOf(ValueHistory.Columns, column);
+			return runs.Select((_, i) => matrix.Skip(i * ValueHistory.Columns.Length + start).Take(count).Select(x => (double)x).ToArray()).ToArray();
 		}
 
 		/// <summary>最後のレースを、発走前オッズ odds（馬番順）で学習データにしたときの急変の 4 列</summary>
