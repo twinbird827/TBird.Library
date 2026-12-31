@@ -76,7 +76,6 @@ namespace Netkeiba.Core.Tests
 
 			var (mare, male, gelding) = (Math.Log(21 / 20.2), Math.Log(20 / 20.6), Math.Log(20 / 20.2));
 			Assert.That(GetValues(i => genders[i], "差_月×性_1着"), Is.EqualTo(new[] { mare, male, male, male, gelding }).Within(1e-6));
-			// h1 以外は初出走
 			Assert.That(GetValues(i => genders[i], "Month"), Is.All.EqualTo(6));
 			Assert.That(GetValues(i => genders[i], "MareOnly"), Is.All.EqualTo(0));
 			Assert.That(GetValues(_ => 0, "MareOnly"), Is.All.EqualTo(1));
