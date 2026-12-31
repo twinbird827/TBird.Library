@@ -32,6 +32,18 @@ namespace Netkeiba.Models
 			return results;
 		}
 
+		/// <summary>モデルの確率と、割安度（モデルの確率 ÷ 予想した確定時の市場の確率）を返す。どちらの確率もレース内で合計 1 に直す</summary>
+		/// <param name="offsets">今回の市場の確率の対数</param>
+		/// <param name="scores">モデルの出力（offsets に足す値）</param>
+		/// <param name="drifts">予想した確定までの変化 log(確定の市場の確率 ÷ 今回の市場の確率)</param>
+		/// <param name="races">Softmax に渡すレースの番号</param>
+		public static (double[] Rates, double[] Values) GetValues(double[] offsets, double[] scores, double[] drifts, ReadOnlySpan<int> races)
+		{
+			var rates = Softmax(offsets.Zip(scores, (x, y) => x + y).ToArray(), races);
+			var closings = Softmax(offsets.Zip(drifts, (x, y) => x + y).ToArray(), races);
+			return (rates, rates.Zip(closings, (x, y) => x / y).ToArray());
+		}
+
 		/// <summary>市場の勝率を、変化の回帰に渡す対数オッズにする</summary>
 		public static double Logit(double p)
 		{

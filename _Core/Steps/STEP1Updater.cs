@@ -79,6 +79,12 @@ namespace Netkeiba
 				}
 
 				await SupplementAsync(conn);
+
+				// 取れないﾚｰｽがあっても終わるよう 1 回だけ通し、残りは次の STEP1 に任せる
+				foreach (var raceid in await conn.GetFinalQuinellaTargetsAsync())
+				{
+					await conn.InsertOddsPointAsync(raceid, RaceOdds.Final, 4, await NetkeibaGetter.GetOdds(raceid, 4), DateTime.Now);
+				}
 			}
 		}
 

@@ -110,7 +110,45 @@ namespace Netkeiba.Core.Tests
 			Assert.That(RacePrediction.GetValueBetText(results, 1.26), Is.EqualTo("割安買い(1.26以上) 8番"));
 		}
 
-		private static readonly string[] OddsWithLongShot = { "2.0", "4.0", "6.0", "8.0", "10.0", "15.0", "20.0", "500.0" };
+		[Test]
+		public void PairsAreOrderedByValueAndDividedByPredictedClosing()
+		{
+			var race = new ValueRace("r1", new DateTime(2026, 12, 20), "東京", true, "良", 1600, 3, false,
+				Enumerable.Range(1, 3).Select(x => new ValueRun { Horse = $"h{x}", Umaban = x * 2, Features = [] }).ToArray());
+			race.Odds[(RaceOdds.Now, 4)] = new() { [204] = (2, double.NaN), [206] = (4, double.NaN), [406] = (4, double.NaN) };
+			var rows = new ValuePair.Rows([(0, 1), (0, 2), (1, 2)], [0.5, 0.25, 0.25], []);
+
+			var pairs = RacePrediction.CalculatePairs(race, rows, [0, 0, Math.Log(2)], [Math.Log(2), 0, 0]);
+
+			Assert.That(pairs.Select(x => (x.Name, x.Odds)), Is.EqualTo(new[] { ("4-6", 4d), ("2-6", 4d), ("2-4", 2d) }));
+			// 当たる確率は 0.5・0.25・0.5 を合計 1 に、予想した確定の確率は 1・0.25・0.25 を合計 1 に直した値
+			Assert.That(pairs.Select(x => x.Rate), Is.EqualTo(new[] { 0.4, 0.2, 0.4 }).Within(1e-12));
+			Assert.That(pairs.Select(x => x.Value), Is.EqualTo(new[] { 2.4, 1.2, 0.6 }).Within(1e-12));
+		}
+
+		[TestCase(1.47, 2, "")]
+		[TestCase(1.2, 3, "")]
+		[TestCase(2.1, 0, "馬連 見送り")]
+		public void AllPairsOverLineAreBought(double line, int count, string message)
+		{
+			PairPrediction[] pairs = [new(1, 5, 30, 0.05, 2), new(2, 3, 12, 0.1, 1.47), new(1, 2, 5, 0.2, 1.2), new(3, 5, 9, 0.1, 0.9)];
+
+			var result = RacePrediction.GetPairBets(pairs, line);
+
+			Assert.That(result.Bets, Is.EqualTo(pairs.Take(count)));
+			Assert.That(result.Message, Is.EqualTo(message));
+		}
+
+		[Test]
+		public void RaceWithoutPairsIsOutOfScope()
+		{
+			var (bets, message) = RacePrediction.GetPairBets([], 1.47);
+
+			Assert.That(bets, Is.Empty);
+			Assert.That(message, Is.EqualTo("馬連 対象外"));
+		}
+
+		private static readonly string[] OddsWithLongShot= { "2.0", "4.0", "6.0", "8.0", "10.0", "15.0", "20.0", "500.0" };
 
 		private static RaceDetail[] Race(params string[] odds) => RaceOf("G1古", odds);
 

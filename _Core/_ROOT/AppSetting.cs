@@ -57,6 +57,15 @@ namespace Netkeiba
 		// 項目の無い json を読んだときも既定値が残るよう、コンストラクターでなくここに置く
 		private double _ValueLine = 1.28;
 
+		/// <summary>馬連の割安買いの線（割安度がこの値以上の組を全部買う）</summary>
+		/// <remarks>1.47 は 2020〜2022 年に、割安度 1.28 以上の馬を軸にした馬連の買い方と点数が同じになる値。モデルの本数や seed、特徴量を変えると割安度の分布が変わるので、線を見直す</remarks>
+		public double PairValueLine
+		{
+			get => GetProperty(_PairValueLine);
+			set => SetProperty(ref _PairValueLine, value);
+		}
+		private double _PairValueLine = 1.47;
+
 		/// <summary>圏外の線（圏外率がこの値を超える馬をグレーにする）</summary>
 		public double OutRateLine
 		{

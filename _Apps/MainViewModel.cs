@@ -31,6 +31,8 @@ namespace Netkeiba
 
 			S4ResultItems = S4ResultItemSources.ToBindableContextCollection();
 
+			S4Pairs = S4PairSources.ToBindableContextCollection();
+
 			S4ResultEntries = S4ResultEntrySources.ToBindableContextCollection();
 
 			S4Dates.AddOnPropertyChanged(this, async (sender, e) =>
@@ -252,6 +254,10 @@ namespace Netkeiba
 
 		public BindableContextCollection<STEP4ResultItem> S4ResultItems { get; }
 
+		public BindableCollection<PairPrediction> S4PairSources { get; } = [];
+
+		public BindableContextCollection<PairPrediction> S4Pairs { get; }
+
 		public BindableCollection<STEP4ResultEntry> S4ResultEntrySources { get; } = [];
 
 		public BindableContextCollection<STEP4ResultEntry> S4ResultEntries { get; }
@@ -265,16 +271,17 @@ namespace Netkeiba
 				{
 					S4ResultItemSources.Clear();
 					S4ResultItemSources.AddRange(value.Items);
+					S4PairSources.Clear();
+					S4PairSources.AddRange(value.Pairs);
 				}
 			}
 		}
 		private STEP4ResultEntry? _S4ResultSelectedEntry;
 
-		public static void SetS4Result(string header, STEP4ResultItem[] items)
+		public static void SetS4Result(STEP4ResultEntry entry)
 		{
 			if (_this == null) return;
 
-			var entry = new STEP4ResultEntry(header, items);
 			_this.S4ResultEntrySources.Add(entry);
 			_this.S4ResultSelectedEntry = entry;
 		}

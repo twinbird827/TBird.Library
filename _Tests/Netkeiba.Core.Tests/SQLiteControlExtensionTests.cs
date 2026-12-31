@@ -152,6 +152,29 @@ namespace Netkeiba.Core.Tests
 		}
 
 		[Test]
+		public async Task FinalQuinellaIsRequiredOnlyForFinishedRacesWithOddsBeforeStart()
+		{
+			using (var conn = CreateDatabase("final-quinella"))
+			{
+				await conn.CreateOrig();
+				foreach (var (raceid, rank) in new[] { ("needed", "1"), ("done", "1"), ("unfinished", "0"), ("win-only", "1"), ("no-odds", "1") })
+				{
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_h (ﾚｰｽID) VALUES ('{raceid}')");
+					await conn.ExecuteNonQueryAsync($"INSERT INTO t_orig_d (ﾚｰｽID, 馬番, 着順) VALUES ('{raceid}', '1', '{rank}')");
+				}
+				Assert.That(await conn.GetFinalQuinellaTargetsAsync(), Is.Empty);
+
+				Dictionary<string, string[]> odds = new() { ["0102"] = ["12.3"] };
+				var now = new DateTime(2024, 1, 13, 10, 0, 0);
+				foreach (var raceid in new[] { "needed", "done", "unfinished", "no-result" }) await conn.InsertOddsPointAsync(raceid, RaceOdds.Now, 4, odds, now);
+				await conn.InsertOddsPointAsync("done", RaceOdds.Final, 4, odds, now);
+				await conn.InsertOddsPointAsync("win-only", 60, 1, odds, now);
+
+				Assert.That(await conn.GetFinalQuinellaTargetsAsync(), Is.EqualTo(new[] { "needed" }));
+			}
+		}
+
+		[Test]
 		public async Task GetValueRacesReturnsOnlyFinishedRacesBeforeDate()
 		{
 			using (var conn = CreateDatabase("value-races"))
