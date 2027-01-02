@@ -21,7 +21,7 @@ namespace Netkeiba.Scheduler
 			{ 7, (SKColors.LightYellow, SKColors.Black) },
 		};
 
-		public static (string Header, byte[] Png) Create(RacePrediction[] predictions, DateTime? start)
+		public static (string Header, byte[] Png) Create(RacePrediction[] predictions, PairPrediction[] pairs, DateTime? start)
 		{
 			var race = predictions[0].Detail.Race;
 			var header = $"[{race.RaceId}] [{race.Place}] [R{race.RaceId.Right(2)}] [{race.Grade}] {race.CourseName}"
@@ -52,6 +52,15 @@ namespace Netkeiba.Scheduler
 				.ToArray();
 			var grays = predictions.Select(x => x.IsAvoid).Prepend(false).ToArray();
 
+			var (bets, message) = RacePrediction.GetPairBets(pairs, AppSetting.Instance.PairValueLine);
+			var pairRows = bets.Length == 0
+				? [[Text(message)]]
+				: bets
+					.Select(x => new[] { x.Name, $"{x.Odds:F1}", $"{x.Rate * 100:F1}%", $"{x.Value:F2}" })
+					.Prepend(["馬連", "オッズ", "当たる確率", "割安度"])
+					.Select(x => x.Select(Text).ToArray())
+					.ToArray();
+
 			using var typeface = SKTypeface.FromFamilyName("Meiryo");
 			using var boldTypeface = SKTypeface.FromFamilyName("Meiryo", SKFontStyle.Bold);
 			using var font = new SKFont(typeface, FontSize);
@@ -60,10 +69,11 @@ namespace Netkeiba.Scheduler
 			using var grayPaint = new SKPaint { Color = SKColors.Gray, IsAntialias = true };
 			using var line = new SKPaint { Color = SKColors.LightGray, StrokeWidth = 1 };
 
-			var widths = Enumerable.Range(0, rows[0].Length).Select(c => rows.Max(r => boldFont.MeasureText(r[c].Item1)) + Padding * 2).ToArray();
+			float[] GetWidths((string, int)[][] table) => Enumerable.Range(0, table[0].Length).Select(c => table.Max(r => boldFont.MeasureText(r[c].Item1)) + Padding * 2).ToArray();
 			var rowHeight = FontSize * 1.6f;
-			var width = Math.Max(widths.Sum(), font.MeasureText(header) + Padding * 2);
-			var height = rowHeight * (rows.Length + 1);
+			var width = new[] { GetWidths(rows).Sum(), GetWidths(pairRows).Sum(), font.MeasureText(header) + Padding * 2 }.Max();
+			// 見出しの 1 行と、2 つの表の間の 1 行を足す
+			var height = rowHeight * (rows.Length + pairRows.Length + 2);
 
 			using var surface = SKSurface.Create(new SKImageInfo((int)Math.Ceiling(width), (int)Math.Ceiling(height)));
 			var canvas = surface.Canvas;
@@ -72,30 +82,36 @@ namespace Netkeiba.Scheduler
 			var baseline = rowHeight / 2 + FontSize / 2.5f;
 			canvas.DrawText(header, Padding, baseline, SKTextAlign.Left, font, paint);
 
-			for (var r = 0; r < rows.Length; r++)
+			void DrawTable((string, int)[][] table, bool[] grays, float top)
 			{
-				var y = rowHeight * (r + 1);
-				canvas.DrawLine(0, y, width, y, line);
-
-				var x = 0f;
-				for (var c = 0; c < rows[r].Length; c++)
+				var widths = GetWidths(table);
+				for (var r = 0; r < table.Length; r++)
 				{
-					var (text, rank) = rows[r][c];
-					if (RankColors.TryGetValue(rank, out var color))
+					var y = top + rowHeight * r;
+					canvas.DrawLine(0, y, width, y, line);
+
+					var x = 0f;
+					for (var c = 0; c < table[r].Length; c++)
 					{
-						using var fill = new SKPaint { Color = color.Back };
-						using var fore = new SKPaint { Color = color.Fore, IsAntialias = true };
-						// 行の上端に引いた罫線を塗り潰さないよう 1px 下げる
-					canvas.DrawRect(x, y + 1, widths[c], rowHeight - 1, fill);
-						canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, boldFont, fore);
+						var (text, rank) = table[r][c];
+						if (RankColors.TryGetValue(rank, out var color))
+						{
+							using var fill = new SKPaint { Color = color.Back };
+							using var fore = new SKPaint { Color = color.Fore, IsAntialias = true };
+							// 行の上端に引いた罫線を塗り潰さないよう 1px 下げる
+							canvas.DrawRect(x, y + 1, widths[c], rowHeight - 1, fill);
+							canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, boldFont, fore);
+						}
+						else
+						{
+							canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, font, grays[r] ? grayPaint : paint);
+						}
+						x += widths[c];
 					}
-					else
-					{
-						canvas.DrawText(text, x + Padding, y + baseline, SKTextAlign.Left, font, grays[r] ? grayPaint : paint);
-					}
-					x += widths[c];
 				}
 			}
+			DrawTable(rows, grays, rowHeight);
+			DrawTable(pairRows, new bool[pairRows.Length], rowHeight * (rows.Length + 2));
 
 			using var image = surface.Snapshot();
 			using var data = image.Encode(SKEncodedImageFormat.Png, 100);

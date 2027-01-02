@@ -23,15 +23,13 @@ namespace Netkeiba
 
 		private IRelayCommand? _command;
 
-		private void SetResult(string header, STEP4ResultItem[] items) => MainViewModel.SetS4Result(header, items);
-
 		private async Task ActionAsync(object dummy)
 		{
 			if (!IsChecked) return;
 
 			using var step4 = MainViewModel.BeginStep4();
 
-			var predictions = await RacePrediction.PredictShutsubaAsync(Value);
+			var (predictions, pairs) = await RacePrediction.PredictShutsubaAsync(Value);
 			if (!predictions.Any()) return;
 
 			var race = predictions[0].Detail.Race;
@@ -39,7 +37,9 @@ namespace Netkeiba
 
 			var arr = predictions.Select(x => new STEP4ResultItem(x)).ToArray();
 
-			SetResult(header, arr);
+			var (bets, message) = RacePrediction.GetPairBets(pairs, AppSetting.Instance.PairValueLine);
+
+			MainViewModel.SetS4Result(new STEP4ResultEntry(header, arr, bets, message));
 		}
 
 	}

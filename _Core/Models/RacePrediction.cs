@@ -48,7 +48,7 @@ namespace Netkeiba.Models
 		public string Name { get; set; } = string.Empty;
 
 		// モデルと、そのモデルの区切り・回帰で作った集計は組で差し替える
-		private static (LightGbmModel[] Models, LightGbmModel Drift, ValueHistory History)? _current;
+		private static (LightGbmModel[] Models, LightGbmModel Drift, LightGbmModel[] PairModels, LightGbmModel PairDrift, ValueHistory History)? _current;
 
 		/// <summary>モデルを読み、開催日 date のレースを予想するための過去の走を集計する</summary>
 		public static async Task InitializeAsync(SQLiteControl conn, DateTime date)
@@ -61,13 +61,15 @@ namespace Netkeiba.Models
 			{
 				var model = ValueModel.Load();
 				var races = await conn.GetValueRacesAsync(date.AddDays(-ValueHistory.DefaultGapDays));
-				return (model.Models.Select(x => new LightGbmModel(x)).ToArray(), new LightGbmModel(model.Drift), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
+				LightGbmModel[] Create(string[] texts) => texts.Select(x => new LightGbmModel(x)).ToArray();
+				return (Create(model.Models), new LightGbmModel(model.Drift), Create(model.PairModels), new LightGbmModel(model.PairDrift), new ValueHistory(races, ValueHistory.DefaultGapDays, model));
 			});
 			await PreviousDataSets.Initialize(conn, date.AddDays(-ValueHistory.DefaultGapDays));
 			_current = current;
 		}
 
-		public static async Task<RacePrediction[]> PredictShutsubaAsync(string raceid)
+		/// <returns>馬番順の 1 頭ごとの予想と、割安度の高い順の馬連の組の予想。馬連が 1 組でも取れないときと障害レースは、組の予想が空になる</returns>
+		public static async Task<(RacePrediction[] Horses, PairPrediction[] Pairs)> PredictShutsubaAsync(string raceid)
 		{
 			if (_current is not { } current) throw new InvalidOperationException("予想の準備ができていません。");
 
@@ -118,7 +120,7 @@ namespace Netkeiba.Models
 				{
 					MessageService.Debug($"ﾚｰｽID：{raceid} の出馬表データをデータベースから取得します。");
 					var race = await conn.GetShutsubaRaceAsync(raceid).FirstOrDefaultAsync();
-					if (race == null) return Array.Empty<RacePrediction>();
+					if (race == null) return ([], []);
 
 					var details = conn.GetRaceDetailsAsync(race).ToBlockingEnumerable().ToArray();
 					var runners = GetRunners(details);
@@ -148,15 +150,28 @@ namespace Netkeiba.Models
 						return runners.Select(x => horses[x.Horse]).ToArray();
 					}
 					var matrix = rows.SelectMany(x => x).ToArray();
-					var scores = ToRunners(RacePredictionExtension.AverageScores(current.Models.Select(x => x.Predict(matrix, ValueHistory.Columns.Length)).ToArray()));
+					var scores = RacePredictionExtension.AverageScores(current.Models.Select(x => x.Predict(matrix, ValueHistory.Columns.Length)).ToArray());
 					// 発走後のオッズはもう確定しているので、これから売れる分を割り引かない
 					var drifts = new double[runners.Length];
+					var markets = valueRace.Targets.Select(x => x.Market).ToArray();
 					if (isBeforeStart)
 					{
-						var markets = valueRace.Targets.Select(x => x.Market).ToArray();
-						drifts = ToRunners(current.Drift.Predict(ValueMarket.CreateDriftMatrix(matrix, markets, Enumerable.Range(0, markets.Length).ToArray()), ValueHistory.Columns.Length + 1));
+						drifts = current.Drift.Predict(ValueMarket.CreateDriftMatrix(matrix, markets, Enumerable.Range(0, markets.Length).ToArray()), ValueHistory.Columns.Length + 1);
 					}
-					var predictions = CalculatePrediction(details, scores, drifts, AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
+					var predictions = CalculatePrediction(details, ToRunners(scores), ToRunners(drifts), AppSetting.Instance.ValueLine, AppSetting.Instance.OutRateLine, AppSetting.Instance.OverpricedLine).ToArray();
+
+					PairPrediction[] pairs = [];
+					if (!IsHurdle(race))
+					{
+						var (rates, values) = RacePredictionExtension.GetValues(markets.Select(x => Math.Log(x)).ToArray(), scores, drifts, new int[markets.Length]);
+						var pairRows = ValuePair.Create(current.History, valueRace, rates, values, matrix);
+						if (0 < pairRows.Pairs.Length)
+						{
+							var pairScores = RacePredictionExtension.AverageScores(current.PairModels.Select(x => x.Predict(pairRows.Matrix, ValuePair.Columns.Length)).ToArray());
+							var pairDrifts = isBeforeStart ? current.PairDrift.Predict(pairRows.Matrix, ValuePair.Columns.Length) : new double[pairScores.Length];
+							pairs = CalculatePairs(valueRace, pairRows, pairScores, pairDrifts);
+						}
+					}
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} のスコアを計算しました。");
 
@@ -180,7 +195,7 @@ namespace Netkeiba.Models
 
 					MessageService.Debug($"ﾚｰｽID：{raceid} の処理が完了しました。");
 
-					return predictions;
+					return (predictions, pairs);
 				}
 				finally
 				{
@@ -240,10 +255,7 @@ namespace Netkeiba.Models
 		{
 			var runners = GetRunners(details);
 			var market = ValueHistory.GetMarket(runners.Select(x => (double)x.Odds));
-			var p1 = RacePredictionExtension.Softmax(market.Select((p, i) => Math.Log(p) + scores[i]).ToArray(), new int[market.Length]);
-			var closings = market.Select((m, i) => m * Math.Exp(drifts[i])).ToArray();
-			var closingSum = closings.Sum();
-			var values = p1.Select((p, i) => p / (closings[i] / closingSum)).ToArray();
+			var (p1, values) = RacePredictionExtension.GetValues(market.Select(x => Math.Log(x)).ToArray(), scores, drifts, new int[market.Length]);
 			var (p2, p3) = RacePredictionExtension.Harville(p1);
 
 			var results = details
@@ -284,9 +296,35 @@ namespace Netkeiba.Models
 			return $"割安買い({line}以上) " + (buy == null ? "見送り" : $"{buy.Detail.Umaban}番");
 		}
 
+		/// <summary>組のモデルの出力から、組の予想を割安度の高い順に返す</summary>
+		/// <param name="scores">rows.Pairs の順の、組のモデルの出力（馬連の市場の確率の対数に足す値）</param>
+		/// <param name="drifts">rows.Pairs の順の、予想した確定までの変化 log(確定の市場の確率 ÷ 今回の市場の確率)</param>
+		public static PairPrediction[] CalculatePairs(ValueRace race, ValuePair.Rows rows, double[] scores, double[] drifts)
+		{
+			var (rates, values) = RacePredictionExtension.GetValues(rows.Market.Select(x => Math.Log(x)).ToArray(), scores, drifts, new int[scores.Length]);
+			return rows.Pairs
+				.Select((x, i) => new PairPrediction(race.Targets[x.A].Umaban, race.Targets[x.B].Umaban, ValuePair.GetOdds(race, x, RaceOdds.Now), rates[i], values[i]))
+				.OrderByDescending(x => x.Value)
+				.ToArray();
+		}
+
+		/// <summary>馬連の割安買いで買う組（線以上の全部）と、買う組が無いときの文言（あれば空）を返す</summary>
+		/// <param name="pairs">PredictShutsubaAsync が返した組の予想</param>
+		public static (PairPrediction[] Bets, string Message) GetPairBets(PairPrediction[] pairs, double line)
+		{
+			var bets = pairs.Where(x => line <= x.Value).ToArray();
+			return (bets, pairs.Length == 0 ? "馬連 対象外" : bets.Length == 0 ? "馬連 見送り" : string.Empty);
+		}
+
 		/// <summary>障害レースか</summary>
 		/// <remarks>割安買い・圏外・割高の線はどれも障害を除いたレースで決めたので、障害では買いもグレーも付けない</remarks>
 		private static bool IsHurdle(Race race) => race.Grade.ToString().EndsWith('障');
+	}
+
+	/// <summary>馬連 1 組の予想。A は B より馬番が小さく、Rate は当たる確率、Value は割安度（どちらの確率もレース内の組で合計 1 に直した値）</summary>
+	public record PairPrediction(int A, int B, double Odds, double Rate, double Value)
+	{
+		public string Name => $"{A}-{B}";
 	}
 
 	public class RaceScore

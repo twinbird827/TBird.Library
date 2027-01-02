@@ -88,9 +88,9 @@ namespace Netkeiba.Scheduler
 
 		private static async Task SendRaceAsync(string raceid, DateTime? start)
 		{
-			var predictions = await RacePrediction.PredictShutsubaAsync(raceid);
+			var (predictions, pairs) = await RacePrediction.PredictShutsubaAsync(raceid);
 			if (!predictions.Any()) throw new InvalidOperationException("出馬表が取得できません。");
-			var image = RaceTableImage.Create(predictions, start);
+			var image = RaceTableImage.Create(predictions, pairs, start);
 			await DiscordWebhook.SendAsync(image.Header, ($"{raceid}.png", image.Png));
 		}
 

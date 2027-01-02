@@ -209,6 +209,26 @@
 				  SelectedItem="{Binding S4ResultSelectedEntry}"
 				  DisplayMemberPath="Header" />
 
+		<GroupBox Header="馬連の割安買い" DockPanel.Dock="Bottom">
+			<StackPanel Orientation="Vertical">
+				<TextBlock Text="{Binding S4ResultSelectedEntry.PairMessage}" />
+				<ListView MaxHeight="250" ItemsSource="{Binding S4Pairs}">
+					<ListView.View>
+						<GridView>
+							<GridViewColumn Header="馬連"
+											DisplayMemberBinding="{Binding Name}" />
+							<GridViewColumn Header="オッズ"
+											DisplayMemberBinding="{Binding Odds, StringFormat=F1}" />
+							<GridViewColumn Header="当たる確率"
+											DisplayMemberBinding="{Binding Rate, StringFormat=P1}" />
+							<GridViewColumn Header="割安度"
+											DisplayMemberBinding="{Binding Value, StringFormat=F2}" />
+						</GridView>
+					</ListView.View>
+				</ListView>
+			</StackPanel>
+		</GroupBox>
+
 		<GroupBox>
 			<ListView ItemsSource="{Binding S4ResultItems}">
 				<ListView.ItemContainerStyle>

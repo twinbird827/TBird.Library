@@ -4,11 +4,14 @@ using System.Linq;
 
 namespace Netkeiba.Models
 {
-	/// <summary>1 レースの発走前のオッズ。キーは発走の何分前かと券種（1 単勝・2 複勝・4 馬連）、値は NetkeibaGetter.ParseNumbers の形</summary>
+	/// <summary>1 レースの発走前と確定のオッズ。キーは発走の何分前か（確定は Final）と券種（1 単勝・2 複勝・4 馬連）、値は NetkeibaGetter.ParseNumbers の形</summary>
 	public class RaceOdds : Dictionary<(int Minutes, int Type), Dictionary<int, (double Low, double High)>>
 	{
 		/// <summary>「今」のオッズの分前。予想は発走 10 分前に行う</summary>
 		public const int Now = 10;
+
+		/// <summary>確定オッズの分前</summary>
+		public const int Final = 0;
 
 		/// <summary>取れていなければ欠損を返す</summary>
 		public (double Low, double High) Get(int minutes, int type, int number) =>

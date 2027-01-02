@@ -411,7 +411,24 @@ SELECT DISTINCT 馬ID FROM (SELECT 父ID 馬ID FROM t_uma UNION ALL SELECT 母�
 			}
 		}
 
-		/// <summary>t_odds にある全ﾚｰｽの発走前オッズをﾚｰｽIDごとに返す。「今」の単勝・複勝は t_odds の値で、複数回取得していれば最も遅い回を使う</summary>
+		/// <summary>結果が出ていて、「今」の馬連はあるが確定の馬連が無いﾚｰｽの ID を返す</summary>
+		public static async Task<string[]> GetFinalQuinellaTargetsAsync(this SQLiteControl conn)
+		{
+			await conn.CreateOdds();
+
+			// 予想中のﾚｰｽは着順 0 で一時的に入っている
+			var sql = $@"
+SELECT p.ﾚｰｽID
+FROM   t_odds_point p
+WHERE  p.分前 = '{RaceOdds.Now}' AND p.種類 = '4'
+AND    NOT EXISTS (SELECT 1 FROM t_odds_point f WHERE f.ﾚｰｽID = p.ﾚｰｽID AND f.分前 = '{RaceOdds.Final}' AND f.種類 = '4')
+AND    EXISTS (SELECT 1 FROM t_orig_h h, t_orig_d d WHERE h.ﾚｰｽID = p.ﾚｰｽID AND d.ﾚｰｽID = h.ﾚｰｽID AND CAST(d.着順 AS REAL) > 0)
+ORDER BY p.ﾚｰｽID
+";
+			return (await conn.GetRows(r => r.GetString(0), sql)).ToArray();
+		}
+
+		/// <summary>t_odds にある全ﾚｰｽの発走前と確定のオッズをﾚｰｽIDごとに返す。「今」の単勝・複勝は t_odds の値で、複数回取得していれば最も遅い回を使う</summary>
 		public static async Task<Dictionary<string, RaceOdds>> GetRaceOddsAsync(this SQLiteControl conn)
 		{
 			await conn.CreateOdds();
@@ -432,7 +449,7 @@ WHERE  (ﾚｰｽID, 取得日時) IN (SELECT ﾚｰｽID, MAX(取得日時) FRO
 			return results;
 		}
 
-		/// <summary>1 ﾚｰｽの、「今」より前の時点のオッズを返す</summary>
+		/// <summary>1 ﾚｰｽの、「今」以外の時点（確定を含む）のオッズを返す</summary>
 		public static async Task<RaceOdds> GetOddsPointsAsync(this SQLiteControl conn, string raceid)
 		{
 			await conn.CreateOdds();

@@ -22,6 +22,9 @@ namespace Netkeiba.Models
 		private const int ShortGapDays = 7;
 		private const int NearDistance = 200;
 		private const int MinJockeyRides = 30;
+		private const int HeadToHeadDays = 730;
+		// 大差の負けが 1 回あるだけで差が決まらないよう、1 回のタイム差をこの秒数で切る
+		private const double MaxTimeGap = 3;
 		// 2010 年より前の追切は空の行なので、値が欠損か全頭同じ中央の値になり、2010 年以降の追切の集計に混ざる
 		private static readonly DateTime EdgeStart = new(2010, 1, 1);
 		private static readonly DateTime EdgeEnd = new(2016, 1, 1);
@@ -227,6 +230,42 @@ namespace Netkeiba.Models
 			// 出馬表の Odds は確定オッズでなく今回のオッズ
 			race.Targets.Zip(GetMarket(race.Targets.Select(x => x.Odds))).ForEach(x => x.First.Market = x.Second);
 			return GetValues(race);
+		}
+
+		/// <summary>race の組ごとの、共通の相手とのタイム差と相手の数、直接対戦のタイム差と回数。差は「相手 − 自分」の秒を馬 A − 馬 B で比べた値で、正なら A が速い</summary>
+		/// <param name="pairs">race.Targets の位置の組。A は B より馬番が小さい</param>
+		public (double CommonGap, int CommonCount, double DirectGap, int DirectCount)[] GetHeadToHeads(ValueRace race, (int A, int B)[] pairs)
+		{
+			// 学習では対象日より後の走も _horses に入っているので、開催日で絞る
+			var from = race.Date.AddDays(-HeadToHeadDays);
+			var meets = race.Targets.Select(x =>
+			{
+				var results = new Dictionary<string, (double Sum, int Count)>();
+				foreach (var run in _horses.GetValueOrDefault(x.Horse) ?? [])
+				{
+					if (run.Race.Date < from || !IsPast(run.Race, race.Date) || run.Race.Jump || !(0 < run.Time)) continue;
+					foreach (var other in run.Race.Runs)
+					{
+						if (ReferenceEquals(other, run) || !(0 < other.Time)) continue;
+						var sums = results.GetValueOrDefault(other.Horse);
+						results[other.Horse] = (sums.Sum + Math.Clamp(other.Time - run.Time, -MaxTimeGap, MaxTimeGap), sums.Count + 1);
+					}
+				}
+				return results;
+			}).ToArray();
+
+			return pairs.Select(p =>
+			{
+				var (sum, count) = (0d, 0);
+				foreach (var (horse, a) in meets[p.A])
+				{
+					if (!meets[p.B].TryGetValue(horse, out var b)) continue;
+					sum += a.Sum / a.Count - b.Sum / b.Count;
+					count++;
+				}
+				var direct = meets[p.A].GetValueOrDefault(race.Targets[p.B].Horse);
+				return (count == 0 ? double.NaN : sum / (count + 5), count, direct.Count == 0 ? double.NaN : direct.Sum / (direct.Count + 5), direct.Count);
+			}).ToArray();
 		}
 
 		/// <summary>発走前のオッズを、レース内で合計 1 の市場の勝率にする</summary>
